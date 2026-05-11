@@ -5,14 +5,17 @@ import { useRef, useState } from "react";
 import { PromptForm } from "@/components/PromptForm";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
+import { JobView } from "@/components/JobView";
 import {
   PlanValidationError,
+  runJob,
   streamAgentRun,
   validatePlan,
-  type ValidatedPlan,
+  type JobRun,
+  type ValidatedPlanResponse,
 } from "@/lib/api";
 
-type Step = "prompt" | "spec" | "plan";
+type Step = "prompt" | "spec" | "plan" | "execute";
 
 export default function Home() {
   const [step, setStep] = useState<Step>("prompt");
@@ -20,7 +23,9 @@ export default function Home() {
   const [specStreaming, setSpecStreaming] = useState(false);
   const [planRaw, setPlanRaw] = useState("");
   const [planStreaming, setPlanStreaming] = useState(false);
-  const [plan, setPlan] = useState<ValidatedPlan | null>(null);
+  const [plan, setPlan] = useState<ValidatedPlanResponse | null>(null);
+  const [job, setJob] = useState<JobRun | null>(null);
+  const [jobRunning, setJobRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -33,6 +38,8 @@ export default function Home() {
     setPlanRaw("");
     setPlanStreaming(false);
     setPlan(null);
+    setJob(null);
+    setJobRunning(false);
     setError(null);
   }
 
@@ -88,7 +95,6 @@ export default function Home() {
     setPlanStreaming(false);
     abortRef.current = null;
 
-    // Parse + validate the planner's JSON output.
     let parsed: unknown;
     try {
       parsed = JSON.parse(buffer);
@@ -99,7 +105,10 @@ export default function Home() {
       return;
     }
     try {
-      const validated = await validatePlan(parsed);
+      const validated = await validatePlan(parsed, {
+        spec,
+        plannerModel: "claude-opus-4-7",
+      });
       setPlan(validated);
     } catch (err) {
       if (err instanceof PlanValidationError) {
@@ -112,13 +121,29 @@ export default function Home() {
     }
   }
 
+  async function executePlan() {
+    if (!plan) return;
+    setError(null);
+    setJob(null);
+    setJobRunning(true);
+    setStep("execute");
+    try {
+      const result = await runJob(plan.plan, spec);
+      setJob(result);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setJobRunning(false);
+    }
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
         <p className="text-sm text-slate-500">
-          Prompt → <code>architect</code> spec → <code>planner</code> DAG.
-          Execution lands later in Phase 1.
+          Prompt → <code>architect</code> spec → <code>planner</code> DAG →
+          execute. Phase 1 B1: synchronous, single-agent (scaffolder).
         </p>
         <Stepper current={step} />
       </header>
@@ -127,27 +152,33 @@ export default function Home() {
         <PromptForm disabled={specStreaming} onSubmit={runArchitect} />
       )}
 
-      {(step === "spec" || step === "plan") && (
+      {(step === "spec" || step === "plan" || step === "execute") && (
         <SpecEditor
           value={spec}
           onChange={setSpec}
-          busy={planStreaming}
+          busy={planStreaming || jobRunning}
           streaming={specStreaming}
           onApprove={runPlanner}
           onReset={reset}
         />
       )}
 
-      {step === "plan" && (
+      {(step === "plan" || step === "execute") && (
         <PlanView
           streaming={planStreaming}
           raw={planRaw}
           plan={plan}
-          error={error}
+          error={step === "plan" ? error : null}
+          onExecute={step === "plan" && plan ? executePlan : undefined}
+          executing={jobRunning}
         />
       )}
 
-      {error && step !== "plan" && (
+      {step === "execute" && (
+        <JobView job={job} running={jobRunning} error={error} />
+      )}
+
+      {error && step === "spec" && (
         <div className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
           {error}
         </div>
@@ -161,8 +192,9 @@ function Stepper({ current }: { current: Step }) {
     { id: "prompt", label: "1. Prompt" },
     { id: "spec", label: "2. Spec" },
     { id: "plan", label: "3. Plan" },
+    { id: "execute", label: "4. Execute" },
   ];
-  const order: Step[] = ["prompt", "spec", "plan"];
+  const order: Step[] = ["prompt", "spec", "plan", "execute"];
   const currentIdx = order.indexOf(current);
 
   return (
@@ -172,11 +204,7 @@ function Stepper({ current }: { current: Step }) {
         return (
           <li
             key={s.id}
-            className={
-              reached
-                ? "font-medium text-slate-900"
-                : "text-slate-400"
-            }
+            className={reached ? "font-medium text-slate-900" : "text-slate-400"}
           >
             {s.label}
             {i < steps.length - 1 && <span className="ml-2 text-slate-300">→</span>}

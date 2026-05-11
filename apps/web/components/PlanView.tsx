@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import type { TaskNode, ValidatedPlan } from "@/lib/api";
+import type { TaskNode, ValidatedPlanResponse } from "@/lib/api";
 
 const COMPLEXITY_COLOR: Record<TaskNode["complexity"], string> = {
   small: "bg-emerald-100 text-emerald-800",
@@ -14,11 +14,15 @@ export function PlanView({
   raw,
   plan,
   error,
+  onExecute,
+  executing,
 }: {
   streaming: boolean;
   raw: string;
-  plan: ValidatedPlan | null;
+  plan: ValidatedPlanResponse | null;
   error: string | null;
+  onExecute?: () => void;
+  executing?: boolean;
 }) {
   if (streaming) {
     return (
@@ -55,16 +59,26 @@ export function PlanView({
 
   if (!plan) return null;
 
-  const taskById = new Map<string, TaskNode>(plan.tasks.map((t) => [t.id, t]));
+  const tasks = plan.plan.dag.tasks;
+  const taskById = new Map<string, TaskNode>(tasks.map((t) => [t.id, t]));
+  const meta = plan.plan.meta;
+  const blockedByUnknown = plan.unknown_agents.length > 0;
 
   return (
     <section className="space-y-4">
       <header className="flex items-baseline justify-between">
-        <h2 className="text-sm font-medium text-slate-700">
-          Plan — {plan.tasks.length} tasks in {plan.waves.length} wave
-          {plan.waves.length === 1 ? "" : "s"}
-        </h2>
-        {plan.unknown_agents.length > 0 && (
+        <div className="space-y-0.5">
+          <h2 className="text-sm font-medium text-slate-700">
+            Plan — {tasks.length} tasks in {plan.waves.length} wave
+            {plan.waves.length === 1 ? "" : "s"}
+          </h2>
+          <p className="text-xs text-slate-400">
+            <code>{meta.plan_id}</code> · validated{" "}
+            {new Date(meta.validated_at).toLocaleTimeString()}
+            {meta.planner_model && <> · model {meta.planner_model}</>}
+          </p>
+        </div>
+        {blockedByUnknown && (
           <span className="text-xs text-amber-700">
             {plan.unknown_agents.length} task
             {plan.unknown_agents.length === 1 ? "" : "s"} assigned to unknown
@@ -72,6 +86,29 @@ export function PlanView({
           </span>
         )}
       </header>
+
+      {onExecute && (
+        <div>
+          <button
+            type="button"
+            onClick={onExecute}
+            disabled={executing}
+            className={cn(
+              "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
+              "disabled:cursor-not-allowed disabled:opacity-50",
+            )}
+          >
+            {executing ? "Running…" : "Execute plan"}
+          </button>
+          {blockedByUnknown && (
+            <p className="mt-2 text-xs text-amber-700">
+              Tasks with unknown agents will fail; their dependents will be
+              skipped. Only <code>scaffolder</code> is implemented in Stage
+              B1 — the rest of the roster lands in B3.
+            </p>
+          )}
+        </div>
+      )}
 
       <ol className="space-y-4">
         {plan.waves.map((waveIds, idx) => (

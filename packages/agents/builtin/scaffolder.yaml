@@ -1,0 +1,51 @@
+id: scaffolder
+name: Scaffolder
+version: 0.1.0
+description: Creates the project skeleton — directory layout, manifests, stub files. Runs first.
+
+abilities:
+  languages:
+    python: 80
+    typescript: 80
+    go: 70
+    rust: 70
+  domains:
+    api_design: 60
+    database: 50
+    auth: 30
+    ui: 50
+    distributed_systems: 40
+    security: 40
+    build_config: 90
+  task_types:
+    scaffolding: 95
+    implementation: 30
+    refactor: 40
+    debugging: 20
+    testing: 10
+    documentation: 50
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  # Low temperature — scaffolding is mechanical.
+  temperature: 0.1
+
+# Two iterations: one to list, one to write the batch.
+max_iterations: 4
+context_window_target: 30000
+cost_tier: standard
+
+tags:
+  - scaffolding
+  - greenfield
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+
+system_prompt_path: ./prompts/scaffolder.system.md
+output_schema: file_writes

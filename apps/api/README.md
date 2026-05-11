@@ -18,8 +18,12 @@ Then hit:
 - `POST http://localhost:8000/agents/{id}/run` — stream a run of the agent
   (requires `ANTHROPIC_API_KEY`); request body `{"prompt": "...", "max_tokens": 8192}`
 - `POST http://localhost:8000/plans/validate` — validate raw planner JSON;
-  returns the parsed tasks, topological waves, and any tasks whose
-  `agent_id` is not in the loaded registry
+  body `{"dag": {...}, "spec": "...", "planner_model": "..."}`; returns a
+  `Plan` (DAG + metadata) plus topological waves and unknown-agent flags
+- `POST http://localhost:8000/jobs/run` — execute a validated `Plan`
+  synchronously; body `{"plan": {...}, "spec": "..."}`; returns the final
+  `JobRun` (per-task status, outputs, tool call records). Each job gets a
+  workspace at `$JOBS_DIR/<plan_id>/`.
 
 ## Tests
 

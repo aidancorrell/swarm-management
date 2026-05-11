@@ -7,6 +7,6 @@ is the spine of Phase 1; downstream views, persistence, and execution all
 key off it.
 """
 
-from .schema import Complexity, TaskDag, TaskNode
+from .schema import Complexity, Plan, PlanMeta, TaskDag, TaskNode
 
-__all__ = ["Complexity", "TaskDag", "TaskNode"]
+__all__ = ["Complexity", "Plan", "PlanMeta", "TaskDag", "TaskNode"]

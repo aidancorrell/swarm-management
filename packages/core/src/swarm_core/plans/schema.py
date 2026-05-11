@@ -4,11 +4,16 @@ A `TaskDag` is a strict, validated representation of the plan the orchestrator
 will execute. The schema validates *structure* (unique ids, resolvable deps,
 no cycles); cross-references to the agent registry are checked separately by
 `validate_against_registry` so the schema stays decoupled from the loader.
+
+A `Plan` is `TaskDag` + `PlanMeta` — the persisted artefact tying a DAG to
+the spec/model that produced it. The planner emits a bare `TaskDag`; the API
+wraps it with metadata after validation.
 """
 
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -139,3 +144,37 @@ class TaskDag(BaseModel):
         live agent registry — kept separate so the schema stays import-clean.
         """
         return [t.id for t in self.tasks if t.agent_id not in registered_ids]
+
+
+class PlanMeta(BaseModel):
+    """Metadata wrapping a `TaskDag` to make it a self-describing artefact.
+
+    Populated by whoever validated the DAG (the API today; the persistence
+    layer later). The fields are intentionally minimal — enough to identify
+    a plan, attribute it to a model, and tell whether the source spec has
+    drifted since it was generated.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(min_length=1)
+    validated_at: datetime
+    # sha256 hex of the spec markdown the plan was derived from, if known.
+    # Lets the UI flag "plan is stale" when the user edits the spec.
+    spec_hash: str | None = None
+    # The model id that the planner agent used. Useful for debugging
+    # quality regressions ("why does opus-4-7 keep producing 30-task plans?").
+    planner_model: str | None = None
+
+
+class Plan(BaseModel):
+    """A `TaskDag` plus the metadata identifying it.
+
+    This is the unit the orchestrator consumes and (eventually) the unit the
+    persistence layer stores.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    dag: TaskDag
+    meta: PlanMeta

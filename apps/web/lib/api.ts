@@ -37,8 +37,20 @@ export interface TaskNode {
   complexity: "small" | "medium" | "large";
 }
 
-export interface ValidatedPlan {
-  tasks: TaskNode[];
+export interface PlanMeta {
+  plan_id: string;
+  validated_at: string;
+  spec_hash: string | null;
+  planner_model: string | null;
+}
+
+export interface Plan {
+  dag: { tasks: TaskNode[] };
+  meta: PlanMeta;
+}
+
+export interface ValidatedPlanResponse {
+  plan: Plan;
   waves: string[][];
   unknown_agents: string[];
 }
@@ -51,17 +63,82 @@ export class PlanValidationError extends Error {
   }
 }
 
-export async function validatePlan(rawDag: unknown): Promise<ValidatedPlan> {
+export async function validatePlan(
+  dag: unknown,
+  options: { spec?: string; plannerModel?: string } = {},
+): Promise<ValidatedPlanResponse> {
   const res = await fetch(`${API_URL}/plans/validate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(rawDag),
+    body: JSON.stringify({
+      dag,
+      spec: options.spec ?? null,
+      planner_model: options.plannerModel ?? null,
+    }),
   });
   if (res.status === 422) {
     const detail = await res.json().catch(() => null);
     throw new PlanValidationError("Plan failed validation", detail);
   }
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+export type TaskStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "skipped";
+
+export type JobStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface ToolCallRecord {
+  name: string;
+  input: Record<string, unknown>;
+  output: string;
+  error: string | null;
+  duration_ms: number;
+}
+
+export interface TaskRun {
+  task_id: string;
+  agent_id: string;
+  status: TaskStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  output: string;
+  error: string | null;
+  iterations: number;
+  tool_calls: ToolCallRecord[];
+}
+
+export interface JobRun {
+  job_id: string;
+  plan_id: string;
+  status: JobStatus;
+  started_at: string;
+  finished_at: string | null;
+  tasks: Record<string, TaskRun>;
+  workspace: string | null;
+  error: string | null;
+}
+
+export async function runJob(plan: Plan, spec: string): Promise<JobRun> {
+  const res = await fetch(`${API_URL}/jobs/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan, spec }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${detail || res.statusText}`);
+  }
   return res.json();
 }
 

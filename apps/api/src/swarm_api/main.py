@@ -10,7 +10,7 @@ from swarm_core.agents.loader import load_agents_dir
 
 from .config import get_settings
 from .logging import configure_logging, get_logger
-from .routes import agents, health, plans
+from .routes import agents, health, jobs, plans
 
 
 @asynccontextmanager
@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(agents.router)
     app.include_router(plans.router)
+    app.include_router(jobs.router)
 
     return app
 

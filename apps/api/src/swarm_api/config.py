@@ -32,6 +32,13 @@ class Settings(BaseSettings):
         default=Path(__file__).resolve().parents[4] / "packages" / "agents" / "builtin",
         alias="AGENTS_DIR",
     )
+    # Root directory under which each job gets its own workspace folder. The
+    # orchestrator creates `jobs_dir / <job_id>` and never cleans it up — by
+    # design, so the user can inspect produced files after a run.
+    jobs_dir: Path = Field(
+        default=Path("/tmp/swarm-jobs"),
+        alias="JOBS_DIR",
+    )
 
 
 @lru_cache
