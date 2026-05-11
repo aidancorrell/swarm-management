@@ -1,0 +1,39 @@
+"""Runtime configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
+    database_url: str = Field(
+        default="postgresql+psycopg://swarm:swarm@localhost:5432/swarm",
+        alias="DATABASE_URL",
+    )
+    redis_url: str = Field(default="redis://localhost:6379/0", alias="REDIS_URL")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+    log_json: bool = Field(default=True, alias="LOG_JSON")
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"],
+        alias="CORS_ORIGINS",
+    )
+    agents_dir: Path = Field(
+        default=Path(__file__).resolve().parents[4] / "packages" / "agents" / "builtin",
+        alias="AGENTS_DIR",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

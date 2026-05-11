@@ -1,0 +1,29 @@
+[project]
+name = "swarm-management"
+version = "0.0.1"
+description = "Open-source autonomous coding platform (working title: swarm management)"
+requires-python = ">=3.12,<3.13"
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/core"]
+
+[tool.uv.sources]
+swarm-core = { workspace = true }
+swarm-api = { workspace = true }
+
+[dependency-groups]
+dev = ["ruff>=0.7"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv", "apps/web", "node_modules"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+addopts = "-ra -q --import-mode=importlib"
+testpaths = ["apps/api/tests", "packages/core/tests"]
+asyncio_mode = "auto"
