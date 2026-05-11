@@ -1,9 +1,11 @@
 /**
  * Tiny API client.
  *
- * Phase 0 surface area:
+ * Surface:
+ *   - listAgents() — GET /agents
  *   - streamAgentRun(agentId, prompt) — POST /agents/{id}/run, yields chunks
- *   - listAgents() — GET /agents, returns the loaded roster
+ *   - validatePlan(rawDag) — POST /plans/validate, returns waves +
+ *     unknown agent assignments (or throws on shape errors)
  */
 
 export const API_URL =
@@ -21,6 +23,44 @@ export interface AgentSummary {
 
 export async function listAgents(): Promise<AgentSummary[]> {
   const res = await fetch(`${API_URL}/agents`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+export interface TaskNode {
+  id: string;
+  title: string;
+  description: string;
+  agent_id: string;
+  depends_on: string[];
+  deliverables: string[];
+  complexity: "small" | "medium" | "large";
+}
+
+export interface ValidatedPlan {
+  tasks: TaskNode[];
+  waves: string[][];
+  unknown_agents: string[];
+}
+
+export class PlanValidationError extends Error {
+  details: unknown;
+  constructor(message: string, details: unknown) {
+    super(message);
+    this.details = details;
+  }
+}
+
+export async function validatePlan(rawDag: unknown): Promise<ValidatedPlan> {
+  const res = await fetch(`${API_URL}/plans/validate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(rawDag),
+  });
+  if (res.status === 422) {
+    const detail = await res.json().catch(() => null);
+    throw new PlanValidationError("Plan failed validation", detail);
+  }
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();
 }

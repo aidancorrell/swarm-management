@@ -4,9 +4,11 @@ An open-source, self-hostable platform that orchestrates specialized AI agents
 to autonomously build software from a structured prompt. See
 [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) for the full design.
 
-> **Status:** Phase 0 **complete**. Web UI → API → `architect` agent →
-> Anthropic streaming roundtrip works end-to-end. Tech spec streams into a
-> markdown viewer. Next: Phase 1 (planner, task DAG, multi-agent execution).
+> **Status:** Phase 0 **complete**, Phase 1 **stage A** (planning) in.
+> Three-step UI flow: prompt → `architect` spec (editable) → approve →
+> `planner` task DAG (validated, grouped by execution wave). Execution
+> (Celery + Docker sandbox + the rest of the agent roster) is the next
+> stage.
 
 ## Requirements
 
@@ -68,7 +70,7 @@ uv run pytest            # all Python tests
 pnpm -r test             # all JS/TS tests (when present)
 ```
 
-## Phase 0 status
+## Phase 0 status — complete
 
 | Deliverable | Status |
 | --- | --- |
@@ -80,6 +82,21 @@ pnpm -r test             # all JS/TS tests (when present)
 | 6. Agent schema + YAML loader | ✅ (locked) |
 | 7. `architect` built-in agent | ✅ |
 | 8. Web UI → `/agents/architect/run` streaming (markdown) | ✅ |
+
+## Phase 1 status
+
+| Deliverable | Status |
+| --- | --- |
+| 1. Spec editor in web UI (markdown + live preview + approve) | ✅ |
+| 2. `planner` agent (spec → JSON task DAG) | ✅ |
+| 3. Plan view in UI (waves, agent assignments) | ✅ (text-based; force-graph is Phase 2) |
+| 4. Docker sandbox runner | ⏭ |
+| 5. Celery task execution (parallel, DAG-respecting) | ⏭ |
+| 6. WebSocket progress streaming | ⏭ |
+| 7. `scaffolder` / `backend-coder` / `frontend-coder` / `tester` / `reviewer` agents | ⏭ |
+| 8. Validation: run tests in sandbox | ⏭ |
+| 9. Output: zip + `PROJECT_GUIDE.md` | ⏭ |
+| 10. Read-only spidergraph viz on job page | ⏭ |
 | 9. `.env.example` | ✅ |
 | 10. Setup README | ✅ |
 

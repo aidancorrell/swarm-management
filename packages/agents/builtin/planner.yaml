@@ -1,0 +1,51 @@
+id: planner
+name: Planner
+version: 0.1.0
+description: Decomposes an approved tech spec into a structured task DAG with agent assignments.
+
+abilities:
+  # Like the architect, the planner doesn't write code — it reasons about
+  # decomposition and dependencies.
+  languages:
+    python: 50
+    typescript: 50
+    go: 40
+    rust: 40
+  domains:
+    api_design: 70
+    database: 60
+    auth: 50
+    ui: 50
+    distributed_systems: 80
+    security: 50
+  task_types:
+    planning: 95
+    architecture: 80
+    decomposition: 95
+    documentation: 70
+    implementation: 5
+    debugging: 10
+    testing: 30
+
+model:
+  preferred: claude-opus-4-7
+  provider: anthropic
+  fallback:
+    - claude-sonnet-4-6
+  # JSON output: low temperature for structural consistency.
+  temperature: 0.1
+
+# Planner produces the DAG in a single pass; the user reviews and approves
+# before the orchestrator runs anything.
+max_iterations: 1
+context_window_target: 50000
+cost_tier: premium
+
+tags:
+  - planning
+  - orchestration
+
+tools: []
+
+system_prompt_path: ./prompts/planner.system.md
+output_schema: task_dag
