@@ -21,7 +21,9 @@ extend-exclude = [".venv", "apps/web", "node_modules"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
-ignore = ["E501"]
+# B008: FastAPI dependency injection uses `Depends(...)` as a default value
+#       by design — this is the idiomatic pattern.
+ignore = ["E501", "B008"]
 
 [tool.pytest.ini_options]
 addopts = "-ra -q --import-mode=importlib"

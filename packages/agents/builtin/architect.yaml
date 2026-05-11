@@ -1,0 +1,51 @@
+id: architect
+name: Architect
+version: 0.1.0
+description: Turns a user prompt into a structured technical specification.
+
+abilities:
+  # The architect doesn't write code itself — modest language scores reflect
+  # "can make informed tech-stack picks, not implement".
+  languages:
+    python: 60
+    typescript: 60
+    go: 50
+    rust: 50
+  domains:
+    api_design: 95
+    database: 80
+    auth: 70
+    ui: 60
+    distributed_systems: 75
+    security: 70
+  task_types:
+    architecture: 95
+    planning: 90
+    documentation: 90
+    implementation: 10
+    debugging: 20
+    testing: 20
+
+model:
+  preferred: claude-opus-4-7
+  provider: anthropic
+  fallback:
+    - claude-sonnet-4-6
+  # Some judgment, but bias toward stable, repeatable structure.
+  temperature: 0.4
+
+# Architect produces the spec in a single pass; the user reviews and edits
+# it before the planner runs. No self-correction loop is needed.
+max_iterations: 1
+context_window_target: 50000
+cost_tier: premium
+
+tags:
+  - planning
+  - greenfield
+
+# Pure generation — no tool access.
+tools: []
+
+system_prompt_path: ./prompts/architect.system.md
+output_schema: tech_spec

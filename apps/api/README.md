@@ -14,7 +14,9 @@ uv run --package swarm-api uvicorn swarm_api.main:app --reload --port 8000
 Then hit:
 - `GET http://localhost:8000/health` — liveness
 - `GET http://localhost:8000/agents` — list loaded agent definitions
-- `POST http://localhost:8000/complete` — streaming completion (requires `ANTHROPIC_API_KEY`)
+- `GET http://localhost:8000/agents/{id}` — fetch a single agent definition
+- `POST http://localhost:8000/agents/{id}/run` — stream a run of the agent
+  (requires `ANTHROPIC_API_KEY`); request body `{"prompt": "...", "max_tokens": 8192}`
 
 ## Tests
 

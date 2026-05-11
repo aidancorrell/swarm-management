@@ -1,9 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
-import { streamComplete } from "@/lib/api";
+import { streamAgentRun } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const AGENT_ID = "architect";
 
 export default function Home() {
   const [prompt, setPrompt] = useState("");
@@ -24,7 +28,9 @@ export default function Home() {
     abortRef.current = controller;
 
     try {
-      for await (const chunk of streamComplete(prompt, { signal: controller.signal })) {
+      for await (const chunk of streamAgentRun(AGENT_ID, prompt, {
+        signal: controller.signal,
+      })) {
         setResponse((prev) => prev + chunk);
       }
     } catch (err) {
@@ -46,8 +52,8 @@ export default function Home() {
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
         <p className="text-sm text-slate-500">
-          Phase 0 scaffold — generic Anthropic completion. The architect agent
-          and the spidergraph land after the schema review.
+          Describe what you want to build. The <code>architect</code> agent
+          drafts a tech spec.
         </p>
       </header>
 
@@ -55,7 +61,7 @@ export default function Home() {
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Describe what you want to build…"
+          placeholder="e.g. A CLI that converts CSV files to nicely-formatted Markdown tables."
           rows={6}
           className={cn(
             "w-full resize-y rounded-md border border-slate-300 bg-white p-3",
@@ -73,7 +79,7 @@ export default function Home() {
               "disabled:cursor-not-allowed disabled:opacity-50",
             )}
           >
-            {streaming ? "Streaming…" : "Run"}
+            {streaming ? "Drafting spec…" : "Generate spec"}
           </button>
           {streaming && (
             <button
@@ -94,11 +100,18 @@ export default function Home() {
       )}
 
       <section
-        aria-label="Response"
-        className="min-h-[200px] whitespace-pre-wrap rounded-md border border-slate-200 bg-muted p-4 font-mono text-sm"
+        aria-label="Tech spec"
+        className="min-h-[200px] rounded-md border border-slate-200 bg-white p-6"
       >
-        {response || (
-          <span className="text-slate-400">Response will appear here.</span>
+        {response ? (
+          <article className="prose prose-slate max-w-none">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{response}</ReactMarkdown>
+          </article>
+        ) : (
+          <p className="text-sm text-slate-400">
+            Spec will appear here. Phase 0 ends with this round-trip; in Phase 1
+            you'll be able to edit, approve, and hand it off to the planner.
+          </p>
         )}
       </section>
     </main>

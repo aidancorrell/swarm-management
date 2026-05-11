@@ -4,10 +4,9 @@ An open-source, self-hostable platform that orchestrates specialized AI agents
 to autonomously build software from a structured prompt. See
 [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) for the full design.
 
-> **Status:** Phase 0 scaffold. Web UI → API → Anthropic streaming roundtrip
-> works. Agent definition schema is locked (see
-> `packages/core/src/swarm_core/agents/schema.py`); the `architect` agent and
-> its UI surface are next.
+> **Status:** Phase 0 **complete**. Web UI → API → `architect` agent →
+> Anthropic streaming roundtrip works end-to-end. Tech spec streams into a
+> markdown viewer. Next: Phase 1 (planner, task DAG, multi-agent execution).
 
 ## Requirements
 
@@ -79,8 +78,8 @@ pnpm -r test             # all JS/TS tests (when present)
 | 4. Next.js prompt → response page wired to API | ✅ |
 | 5. Anthropic provider with streaming `complete()` | ✅ |
 | 6. Agent schema + YAML loader | ✅ (locked) |
-| 7. `architect` built-in agent | ⏭ next |
-| 8. Web UI → `/agents/architect/run` streaming | ⏭ next |
+| 7. `architect` built-in agent | ✅ |
+| 8. Web UI → `/agents/architect/run` streaming (markdown) | ✅ |
 | 9. `.env.example` | ✅ |
 | 10. Setup README | ✅ |
 

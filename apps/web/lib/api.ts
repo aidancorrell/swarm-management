@@ -2,24 +2,38 @@
  * Tiny API client.
  *
  * Phase 0 surface area:
- *   - streamComplete(prompt) — POST /complete, yields text chunks
- *
- * Once the architect agent lands (deliverable 7), this will gain
- * `streamAgentRun(agentId, prompt)` against `/agents/{id}/run`.
+ *   - streamAgentRun(agentId, prompt) — POST /agents/{id}/run, yields chunks
+ *   - listAgents() — GET /agents, returns the loaded roster
  */
 
 export const API_URL =
   (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
   "http://localhost:8000";
 
-export async function* streamComplete(
+export interface AgentSummary {
+  id: string;
+  name: string;
+  description: string;
+  cost_tier: "cheap" | "standard" | "premium" | "local";
+  tags: string[];
+  model: { preferred: string; provider: string | null };
+}
+
+export async function listAgents(): Promise<AgentSummary[]> {
+  const res = await fetch(`${API_URL}/agents`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+export async function* streamAgentRun(
+  agentId: string,
   prompt: string,
-  options: { model?: string; signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; maxTokens?: number } = {},
 ): AsyncGenerator<string, void, void> {
-  const res = await fetch(`${API_URL}/complete`, {
+  const res = await fetch(`${API_URL}/agents/${agentId}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, model: options.model ?? "claude-opus-4-7" }),
+    body: JSON.stringify({ prompt, max_tokens: options.maxTokens ?? 8192 }),
     signal: options.signal,
   });
 

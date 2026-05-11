@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import typography from "@tailwindcss/typography";
 
 const config: Config = {
   content: [
@@ -9,7 +10,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Placeholder palette — shadcn tokens land in deliverable 8.
+        // Placeholder palette — full shadcn tokens land when components do.
         background: "hsl(0 0% 100%)",
         foreground: "hsl(222 47% 11%)",
         muted: "hsl(210 40% 96%)",
@@ -17,7 +18,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [typography],
 };
 
 export default config;
