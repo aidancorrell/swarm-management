@@ -31,8 +31,9 @@ model:
   provider: anthropic
   fallback:
     - claude-sonnet-4-6
-  # Some judgment, but bias toward stable, repeatable structure.
-  temperature: 0.4
+  # NOTE: claude-opus-4-7 rejects the `temperature` parameter (400 error).
+  # Omit it here; the API picks its own. Fallback sonnet-4-6 accepts it but
+  # we'd want a consistent default either way.
 
 # Architect produces the spec in a single pass; the user reviews and edits
 # it before the planner runs. No self-correction loop is needed.

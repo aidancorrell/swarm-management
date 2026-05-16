@@ -32,8 +32,8 @@ model:
   provider: anthropic
   fallback:
     - claude-sonnet-4-6
-  # JSON output: low temperature for structural consistency.
-  temperature: 0.1
+  # NOTE: claude-opus-4-7 rejects `temperature`. We'd want low temp for
+  # JSON consistency, but for now we depend on the model's own determinism.
 
 # Planner produces the DAG in a single pass; the user reviews and approves
 # before the orchestrator runs anything.
