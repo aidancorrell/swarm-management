@@ -6,6 +6,7 @@ from typing import Any
 
 from .base import Tool
 from .files import ListFiles, ReadFile, WriteFile
+from .shell import ExecuteShell, RunTests
 
 
 class ToolRegistry:
@@ -55,9 +56,11 @@ class ToolRegistry:
 
 
 def default_registry() -> ToolRegistry:
-    """Build the Phase 1 default registry (file tools only)."""
+    """Build the Phase 1 default registry (file tools + shell tools)."""
     r = ToolRegistry()
     r.register(ReadFile())
     r.register(WriteFile())
     r.register(ListFiles())
+    r.register(ExecuteShell())
+    r.register(RunTests())
     return r

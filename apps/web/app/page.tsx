@@ -8,8 +8,9 @@ import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
 import {
   PlanValidationError,
-  runJob,
+  startJob,
   streamAgentRun,
+  streamJobEvents,
   validatePlan,
   type JobRun,
   type ValidatedPlanResponse,
@@ -127,13 +128,32 @@ export default function Home() {
     setJob(null);
     setJobRunning(true);
     setStep("execute");
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const result = await runJob(plan.plan, spec);
-      setJob(result);
+      const { job_id } = await startJob(plan.plan, spec);
+
+      for await (const snapshot of streamJobEvents(job_id, {
+        signal: controller.signal,
+      })) {
+        setJob(snapshot);
+        if (
+          snapshot.status === "completed" ||
+          snapshot.status === "failed" ||
+          snapshot.status === "cancelled"
+        ) {
+          break;
+        }
+      }
     } catch (err) {
-      setError((err as Error).message);
+      if ((err as Error).name !== "AbortError") {
+        setError((err as Error).message);
+      }
     } finally {
       setJobRunning(false);
+      abortRef.current = null;
     }
   }
 
@@ -143,7 +163,7 @@ export default function Home() {
         <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
         <p className="text-sm text-slate-500">
           Prompt → <code>architect</code> spec → <code>planner</code> DAG →
-          execute. Phase 1 B1: synchronous, single-agent (scaffolder).
+          execute with real-time progress.
         </p>
         <Stepper current={step} />
       </header>
@@ -207,7 +227,9 @@ function Stepper({ current }: { current: Step }) {
             className={reached ? "font-medium text-slate-900" : "text-slate-400"}
           >
             {s.label}
-            {i < steps.length - 1 && <span className="ml-2 text-slate-300">→</span>}
+            {i < steps.length - 1 && (
+              <span className="ml-2 text-slate-300">→</span>
+            )}
           </li>
         );
       })}

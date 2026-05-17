@@ -1,0 +1,50 @@
+id: frontend-coder
+name: Frontend Coder
+version: 0.1.0
+description: Implements UI components, pages, and client-side logic.
+
+abilities:
+  languages:
+    python: 20
+    typescript: 95
+    go: 10
+    rust: 10
+  domains:
+    api_design: 40
+    database: 20
+    auth: 40
+    ui: 95
+    distributed_systems: 10
+    security: 40
+    build_config: 50
+  task_types:
+    implementation: 90
+    refactor: 70
+    debugging: 65
+    testing: 55
+    documentation: 60
+    scaffolding: 30
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.3
+
+max_iterations: 5
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - frontend
+  - typescript
+  - react
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+
+system_prompt_path: ./prompts/frontend-coder.system.md
+output_schema: code_changes

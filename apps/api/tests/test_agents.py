@@ -22,7 +22,8 @@ def test_get_architect_returns_definition(client: TestClient) -> None:
     assert body["id"] == "architect"
     assert body["cost_tier"] == "premium"
     assert body["model"]["preferred"] == "claude-opus-4-7"
-    assert body["model"]["temperature"] == 0.4
+    # architect uses opus-4-7 which rejects temperature; field is absent.
+    assert body["model"]["temperature"] is None
 
 
 def test_get_unknown_agent_404(client: TestClient) -> None:
@@ -45,7 +46,8 @@ def test_run_architect_streams_chunks(
     assert len(fake_provider.calls) == 1
     call = fake_provider.calls[0]
     assert call["model"] == "claude-opus-4-7"
-    assert call["temperature"] == 0.4
+    # architect uses opus-4-7 which rejects temperature; not sent.
+    assert "temperature" not in call
     assert call["messages"] == [{"role": "user", "content": "build me a todo app"}]
     # System prompt is loaded from disk and passed through.
     assert isinstance(call["system"], str)

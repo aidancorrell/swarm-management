@@ -15,11 +15,18 @@ class ToolContext:
     file-touching tool must resolve paths relative to it and refuse paths
     that escape it (via `..` or absolute paths). `agent_id` and `task_id`
     are for logging and audit.
+
+    `sandbox_mode` controls shell tool execution: "direct" runs commands in the
+    host process (safe for local dev only); "docker" runs them in an ephemeral
+    container with `--network none`. `sandbox_image` is the Docker image used
+    when `sandbox_mode == "docker"`.
     """
 
     workspace: Path
     agent_id: str
     task_id: str
+    sandbox_mode: str = "direct"
+    sandbox_image: str = "swarm-sandbox:latest"
 
 
 @runtime_checkable

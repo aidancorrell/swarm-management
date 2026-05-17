@@ -1,19 +1,20 @@
-"""Synchronous DAG-walking orchestrator.
+"""DAG-walking orchestrator — now with parallel wave execution.
 
-For each wave in topological order, runs every task in that wave via
-`AgentRuntime`. Tasks within a wave currently run sequentially — parallel
-execution lands in Phase 1 stage B2 (Celery). If a task fails, every task
-that transitively depends on it is marked `SKIPPED`; independent branches
-keep running.
+Tasks within a wave are independent (the topological sort guarantees this)
+so we run them concurrently via `asyncio.gather`. Failed tasks in a wave do
+not block their sibling tasks; they only skip their *downstream* dependants.
 
-The orchestrator owns the per-job workspace lifecycle (the caller passes a
-path in; the orchestrator creates it if missing). It does NOT clean up —
-that's a deliberate Phase 1 choice so users can inspect the produced files
-after a run.
+Sandbox parameters (`sandbox_mode`, `sandbox_image`) are wired into the
+`ToolContext` for every task so the shell tools know whether to use Docker.
+
+After all waves finish, a `PROJECT_GUIDE.md` is written to the workspace
+root summarising the build outcome.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -25,9 +26,8 @@ from ..runs import JobRun, JobStatus, TaskRun, TaskStatus
 from ..runtime import AgentRuntime
 from ..tools import ToolContext
 
-# Event hook signature: called after each per-task state transition with the
-# updated JobRun (immutably snapshotted via model_copy). Keep it cheap — the
-# orchestrator awaits it.
+# Event hook: called after each per-task state transition with an immutable
+# snapshot of the JobRun. Keep it cheap — the orchestrator awaits it.
 EventCallback = Callable[[JobRun], Awaitable[None]]
 
 
@@ -36,9 +36,13 @@ class Orchestrator:
         self,
         runtime: AgentRuntime,
         agents: AgentRegistry,
+        sandbox_mode: str = "direct",
+        sandbox_image: str = "swarm-sandbox:latest",
     ) -> None:
         self._runtime = runtime
         self._agents = agents
+        self._sandbox_mode = sandbox_mode
+        self._sandbox_image = sandbox_image
 
     async def run(
         self,
@@ -46,6 +50,7 @@ class Orchestrator:
         *,
         spec: str,
         workspace: Path,
+        job_id: str | None = None,
         on_event: EventCallback | None = None,
         max_tokens_per_task: int = 8192,
     ) -> JobRun:
@@ -53,7 +58,7 @@ class Orchestrator:
         workspace.mkdir(parents=True, exist_ok=True)
 
         job = JobRun(
-            job_id=secrets.token_hex(8),
+            job_id=job_id if job_id is not None else secrets.token_hex(8),
             plan_id=plan.meta.plan_id,
             status=JobStatus.RUNNING,
             started_at=datetime.now(UTC),
@@ -66,48 +71,52 @@ class Orchestrator:
 
         await _emit(on_event, job)
 
-        # Detect missing agents up-front; mark those tasks failed without
-        # bothering the LLM. The remaining tasks may still be runnable.
+        # Pre-flag tasks whose agent is not registered.
         known = {a.id for a in self._agents.list()}
         for t in plan.dag.tasks:
             if t.agent_id not in known:
                 job.tasks[t.id].status = TaskStatus.FAILED
-                job.tasks[t.id].error = (
-                    f"agent {t.agent_id!r} is not registered"
-                )
+                job.tasks[t.id].error = f"agent {t.agent_id!r} is not registered"
 
         levels = plan.dag.topological_levels()
         task_by_id = {t.id: t for t in plan.dag.tasks}
 
         for wave in levels:
+            runnable: list[TaskNode] = []
+
             for task in wave:
                 tr = job.tasks[task.id]
                 if tr.status != TaskStatus.PENDING:
-                    # Already failed (missing agent) or skipped earlier.
+                    # Already pre-failed (unknown agent).
                     continue
 
                 upstream_failed = [
                     d
                     for d in task.depends_on
-                    if job.tasks[d].status
-                    in {TaskStatus.FAILED, TaskStatus.SKIPPED}
+                    if job.tasks[d].status in {TaskStatus.FAILED, TaskStatus.SKIPPED}
                 ]
                 if upstream_failed:
                     tr.status = TaskStatus.SKIPPED
-                    tr.error = (
-                        f"upstream tasks failed: {sorted(upstream_failed)}"
-                    )
+                    tr.error = f"upstream tasks failed: {sorted(upstream_failed)}"
                     await _emit(on_event, job)
                     continue
 
-                await self._run_task(
-                    task=task,
-                    job=job,
-                    spec=spec,
-                    workspace=workspace,
-                    on_event=on_event,
-                    max_tokens=max_tokens_per_task,
-                    task_by_id=task_by_id,
+                runnable.append(task)
+
+            if runnable:
+                await asyncio.gather(
+                    *[
+                        self._run_task(
+                            task=t,
+                            job=job,
+                            spec=spec,
+                            workspace=workspace,
+                            on_event=on_event,
+                            max_tokens=max_tokens_per_task,
+                            task_by_id=task_by_id,
+                        )
+                        for t in runnable
+                    ]
                 )
 
         any_failed = any(
@@ -116,6 +125,9 @@ class Orchestrator:
         )
         job.status = JobStatus.FAILED if any_failed else JobStatus.COMPLETED
         job.finished_at = datetime.now(UTC)
+
+        _write_project_guide(job=job, plan=plan, spec=spec, workspace=workspace)
+
         await _emit(on_event, job)
         return job
 
@@ -136,7 +148,7 @@ class Orchestrator:
         await _emit(on_event, job)
 
         agent = self._agents.get(task.agent_id)
-        assert agent is not None  # checked at the top of run()
+        assert agent is not None
 
         source = self._agents.source(task.agent_id)
         assert source is not None
@@ -149,6 +161,8 @@ class Orchestrator:
             workspace=workspace,
             agent_id=task.agent_id,
             task_id=task.id,
+            sandbox_mode=self._sandbox_mode,
+            sandbox_image=self._sandbox_image,
         )
 
         try:
@@ -183,12 +197,7 @@ def _build_task_prompt(
     spec: str,
     task_by_id: dict[str, TaskNode],
 ) -> str:
-    """The per-task user message. Keep it small and consistent.
-
-    Includes the full spec for context plus the task's id/title/description/
-    deliverables and a one-line summary of each dependency (so the agent knows
-    what already exists in the workspace).
-    """
+    """Per-task user message: spec + task metadata + dependency context."""
     lines: list[str] = [
         "# Specification",
         "",
@@ -226,6 +235,65 @@ def _build_task_prompt(
         ]
     )
     return "\n".join(lines)
+
+
+def _write_project_guide(
+    *,
+    job: JobRun,
+    plan: Plan,
+    spec: str,
+    workspace: Path,
+) -> None:
+    """Write PROJECT_GUIDE.md to the workspace root."""
+    completed = sum(1 for t in job.tasks.values() if t.status == TaskStatus.COMPLETED)
+    total = len(job.tasks)
+
+    lines: list[str] = [
+        "# Project Guide",
+        "",
+        "> Auto-generated by swarm after the build.",
+        "",
+        "## Specification",
+        "",
+        spec[:800].strip() + ("..." if len(spec) > 800 else ""),
+        "",
+        "## Build Summary",
+        "",
+        f"- **Job ID:** `{job.job_id}`",
+        f"- **Plan ID:** `{job.plan_id}`",
+        f"- **Status:** {job.status.value}",
+        f"- **Tasks:** {completed}/{total} completed",
+        "",
+        "## Task Results",
+        "",
+    ]
+
+    _STATUS_ICON = {
+        "completed": "✅",
+        "failed": "❌",
+        "skipped": "⚠️",
+        "running": "🔄",
+        "pending": "⏳",
+    }
+
+    for task in plan.dag.tasks:
+        tr = job.tasks.get(task.id)
+        status_val = tr.status.value if tr else "unknown"
+        icon = _STATUS_ICON.get(status_val, "•")
+        lines.append(f"### {icon} `{task.id}` — {task.title}")
+        lines.append(f"- **Agent:** `{task.agent_id}`")
+        lines.append(f"- **Status:** {status_val}")
+        if tr and tr.error:
+            lines.append(f"- **Error:** {tr.error}")
+        if tr and tr.output:
+            summary = tr.output[:300]
+            if len(tr.output) > 300:
+                summary += "..."
+            lines.append(f"- **Output:** {summary}")
+        lines.append("")
+
+    with contextlib.suppress(OSError):
+        (workspace / "PROJECT_GUIDE.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 async def _emit(cb: EventCallback | None, job: JobRun) -> None:

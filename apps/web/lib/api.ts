@@ -1,16 +1,22 @@
 /**
- * Tiny API client.
+ * API client for the swarm backend.
  *
- * Surface:
- *   - listAgents() — GET /agents
- *   - streamAgentRun(agentId, prompt) — POST /agents/{id}/run, yields chunks
- *   - validatePlan(rawDag) — POST /plans/validate, returns waves +
- *     unknown agent assignments (or throws on shape errors)
+ * Phase 1 B2 adds:
+ *   - startJob() / streamJobEvents()  — async job start + SSE progress
+ *   - getJob()                        — poll current job state
+ *   - downloadJobUrl()                — URL for zip download
+ *
+ * The legacy runJob() (blocking) is kept for reference but the UI now uses
+ * the async path.
  */
 
 export const API_URL =
   (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
   "http://localhost:8000";
+
+// ---------------------------------------------------------------------------
+// Agents
+// ---------------------------------------------------------------------------
 
 export interface AgentSummary {
   id: string;
@@ -26,6 +32,10 @@ export async function listAgents(): Promise<AgentSummary[]> {
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Plans
+// ---------------------------------------------------------------------------
 
 export interface TaskNode {
   id: string;
@@ -84,6 +94,10 @@ export async function validatePlan(
   return res.json();
 }
 
+// ---------------------------------------------------------------------------
+// Jobs — shared types
+// ---------------------------------------------------------------------------
+
 export type TaskStatus =
   | "pending"
   | "running"
@@ -129,6 +143,87 @@ export interface JobRun {
   error: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// Jobs — async (Phase 1 B2)
+// ---------------------------------------------------------------------------
+
+export async function startJob(
+  plan: Plan,
+  spec: string,
+): Promise<{ job_id: string; plan_id: string }> {
+  const res = await fetch(`${API_URL}/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan, spec }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${detail || res.statusText}`);
+  }
+  return res.json();
+}
+
+export async function getJob(jobId: string): Promise<JobRun> {
+  const res = await fetch(`${API_URL}/jobs/${jobId}`);
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+export async function* streamJobEvents(
+  jobId: string,
+  options: { signal?: AbortSignal } = {},
+): AsyncGenerator<JobRun, void, void> {
+  const res = await fetch(`${API_URL}/jobs/${jobId}/events`, {
+    headers: { Accept: "text/event-stream" },
+    signal: options.signal,
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`API ${res.status}: ${await res.text().catch(() => "")}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      // SSE events are separated by double newlines.
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        for (const line of part.split("\n")) {
+          if (line.startsWith("data: ")) {
+            const raw = line.slice(6).trim();
+            if (raw) yield JSON.parse(raw) as JobRun;
+          }
+        }
+      }
+    }
+    // Flush remaining buffer.
+    const tail = decoder.decode();
+    if (tail) buffer += tail;
+    for (const line of buffer.split("\n")) {
+      if (line.startsWith("data: ")) {
+        const raw = line.slice(6).trim();
+        if (raw) yield JSON.parse(raw) as JobRun;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export function downloadJobUrl(jobId: string): string {
+  return `${API_URL}/jobs/${jobId}/download`;
+}
+
+// ---------------------------------------------------------------------------
+// Jobs — legacy synchronous endpoint (kept for reference)
+// ---------------------------------------------------------------------------
+
 export async function runJob(plan: Plan, spec: string): Promise<JobRun> {
   const res = await fetch(`${API_URL}/jobs/run`, {
     method: "POST",
@@ -141,6 +236,10 @@ export async function runJob(plan: Plan, spec: string): Promise<JobRun> {
   }
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Agent streaming (architecture → spec, plan)
+// ---------------------------------------------------------------------------
 
 export async function* streamAgentRun(
   agentId: string,

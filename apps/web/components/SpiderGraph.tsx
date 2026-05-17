@@ -1,0 +1,161 @@
+"use client";
+
+/**
+ * SVG radar/spider chart for an agent's ability scores.
+ * No external deps — pure SVG geometry.
+ */
+
+interface SpiderGraphProps {
+  /** Axis label → score (0-100) */
+  abilities: Record<string, number>;
+  size?: number;
+  /** Tailwind-compatible hex color for the fill/stroke */
+  color?: string;
+  label?: string;
+}
+
+export function SpiderGraph({
+  abilities,
+  size = 160,
+  color = "#6366f1",
+  label,
+}: SpiderGraphProps) {
+  // Take up to 8 axes; sort descending so highest scores are most prominent.
+  const entries = Object.entries(abilities)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  const n = entries.length;
+  if (n < 3) return null;
+
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.36; // polygon radius at max score
+  const labelOffset = r + 14; // label ring radius
+
+  const angleStep = (2 * Math.PI) / n;
+  const angle = (i: number) => i * angleStep - Math.PI / 2;
+
+  const polarToXY = (dist: number, i: number): [number, number] => [
+    cx + dist * Math.cos(angle(i)),
+    cy + dist * Math.sin(angle(i)),
+  ];
+
+  // Concentric guide rings at 25 / 50 / 75 / 100
+  const rings = [25, 50, 75, 100];
+  const ringPolygon = (pct: number) =>
+    entries
+      .map((_, i) => polarToXY((pct / 100) * r, i).join(","))
+      .join(" ");
+
+  // Filled score polygon
+  const scorePolygon = entries
+    .map(([, score], i) => polarToXY((score / 100) * r, i).join(","))
+    .join(" ");
+
+  return (
+    <figure className="flex flex-col items-center gap-1">
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        aria-label={label ?? "Agent ability spider chart"}
+      >
+        {/* Guide rings */}
+        {rings.map((p) => (
+          <polygon
+            key={p}
+            points={ringPolygon(p)}
+            fill="none"
+            stroke="#e2e8f0"
+            strokeWidth={0.75}
+          />
+        ))}
+
+        {/* Axis lines */}
+        {entries.map(([axisLabel], i) => {
+          const [x, y] = polarToXY(r, i);
+          const [lx, ly] = polarToXY(labelOffset, i);
+          const anchor =
+            lx < cx - 4 ? "end" : lx > cx + 4 ? "start" : "middle";
+          return (
+            <g key={axisLabel}>
+              <line
+                x1={cx}
+                y1={cy}
+                x2={x}
+                y2={y}
+                stroke="#cbd5e1"
+                strokeWidth={0.75}
+              />
+              <text
+                x={lx}
+                y={ly}
+                fontSize={7}
+                textAnchor={anchor}
+                dominantBaseline="middle"
+                fill="#64748b"
+              >
+                {axisLabel}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Score fill */}
+        <polygon
+          points={scorePolygon}
+          fill={color}
+          fillOpacity={0.18}
+          stroke={color}
+          strokeWidth={1.5}
+          strokeLinejoin="round"
+        />
+
+        {/* Score dots */}
+        {entries.map(([, score], i) => {
+          const [x, y] = polarToXY((score / 100) * r, i);
+          return (
+            <circle key={i} cx={x} cy={y} r={2.5} fill={color} />
+          );
+        })}
+      </svg>
+
+      {label && (
+        <figcaption className="text-[10px] font-medium text-slate-500 tracking-wide uppercase">
+          {label}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+/**
+ * Flatten all ability sub-dicts (languages, domains, task_types) into a
+ * single Record<string, number> suitable for SpiderGraph.
+ *
+ * Picks the highest-scoring axes across all groups, up to `maxAxes`.
+ */
+export function flattenAbilities(
+  abilities: {
+    languages?: Record<string, number>;
+    domains?: Record<string, number>;
+    task_types?: Record<string, number>;
+    [k: string]: Record<string, number> | undefined;
+  },
+  maxAxes = 8,
+): Record<string, number> {
+  const merged: Record<string, number> = {};
+  for (const group of Object.values(abilities)) {
+    if (!group) continue;
+    for (const [k, v] of Object.entries(group)) {
+      // Keep the max if the same key appears in multiple groups.
+      merged[k] = Math.max(merged[k] ?? 0, v);
+    }
+  }
+  // Return top `maxAxes` by score.
+  return Object.fromEntries(
+    Object.entries(merged)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, maxAxes),
+  );
+}

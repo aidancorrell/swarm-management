@@ -39,6 +39,10 @@ class Settings(BaseSettings):
         default=Path("/tmp/swarm-jobs"),
         alias="JOBS_DIR",
     )
+    # "direct" runs shell commands in the host process (local dev only).
+    # "docker" spins up a container per tool call with --network none.
+    sandbox_mode: str = Field(default="direct", alias="SANDBOX_MODE")
+    sandbox_image: str = Field(default="swarm-sandbox:latest", alias="SANDBOX_IMAGE")
 
 
 @lru_cache

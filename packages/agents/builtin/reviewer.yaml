@@ -1,0 +1,51 @@
+id: reviewer
+name: Reviewer
+version: 0.1.0
+description: Critiques code quality, correctness, and spec adherence before a task branch is marked done.
+
+abilities:
+  languages:
+    python: 90
+    typescript: 85
+    go: 50
+    rust: 45
+  domains:
+    api_design: 80
+    database: 70
+    auth: 75
+    ui: 60
+    distributed_systems: 60
+    security: 85
+    build_config: 60
+  task_types:
+    implementation: 30
+    refactor: 85
+    debugging: 80
+    testing: 70
+    documentation: 80
+    scaffolding: 10
+    reviewing: 95
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  # Reviewer uses low temperature for consistent, deterministic critique.
+  # Note: temperature is omitted for opus-4-7 fallback — it rejects the parameter.
+  temperature: 0.1
+
+max_iterations: 2
+context_window_target: 100000
+cost_tier: premium
+
+tags:
+  - reviewing
+  - quality
+
+tools:
+  - read_file
+  - list_files
+
+system_prompt_path: ./prompts/reviewer.system.md
+output_schema: review_result

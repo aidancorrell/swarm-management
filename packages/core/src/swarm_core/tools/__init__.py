@@ -6,16 +6,21 @@ them from a `ToolRegistry` and passes the matching schemas to Anthropic's
 tool-use API. Tool execution is sandboxed by `ToolContext.workspace` —
 every file path is resolved relative to that root and checked for escape.
 
-Phase 1 B1 ships file tools only. Shell tools land with the Docker sandbox.
+Phase 1 B1 ships file tools. Phase 1 B2 adds shell tools (execute_shell,
+run_tests) — safe in Docker sandbox, usable with SANDBOX_MODE=direct for
+local dev.
 """
 
 from .base import Tool, ToolContext
 from .files import ListFiles, ReadFile, WriteFile
 from .registry import ToolRegistry, default_registry
+from .shell import ExecuteShell, RunTests
 
 __all__ = [
+    "ExecuteShell",
     "ListFiles",
     "ReadFile",
+    "RunTests",
     "Tool",
     "ToolContext",
     "ToolRegistry",

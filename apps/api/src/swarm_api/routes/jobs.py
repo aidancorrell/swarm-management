@@ -1,24 +1,41 @@
-"""Job execution endpoint.
+"""Job execution routes.
 
-Phase 1 stage B1: synchronous. Accepts a validated `Plan` plus the spec it
-was derived from, walks the DAG via the orchestrator, returns the final
-`JobRun`. Per-job workspaces live under `settings.jobs_dir` and are NOT
-cleaned up — the user is expected to inspect the produced files.
+Three ways to run a job:
 
-Streaming progress (SSE) and Celery-backed async execution come in B2.
+  POST /jobs/run    (Phase 1 B1 legacy, synchronous) — blocks until done,
+                    returns the final JobRun.  Kept for backwards compat
+                    and simple local testing.
+
+  POST /jobs        (Phase 1 B2, async) — starts the job in the background,
+                    returns {job_id, plan_id} immediately with HTTP 202.
+                    Stream progress via GET /jobs/{id}/events.
+
+  GET  /jobs/{id}           — poll current JobRun state.
+  GET  /jobs/{id}/events    — SSE stream of JobRun snapshots (one event per
+                              state transition, final event on done).
+  GET  /jobs/{id}/download  — download the workspace as a zip archive.
 """
 
 from __future__ import annotations
 
+import asyncio
+import io
+import secrets
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+
 from anthropic import AsyncAnthropic
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from swarm_core.orchestrator import Orchestrator
 from swarm_core.plans import Plan
-from swarm_core.runs import JobRun
+from swarm_core.runs import JobRun, JobStatus, TaskRun
 from swarm_core.runtime import AgentRuntime
 from swarm_core.tools import ToolRegistry
 
+from .. import store as _store_mod
 from ..config import get_settings
 from ..deps import get_anthropic_client, get_tool_registry
 from ..logging import get_logger
@@ -32,6 +49,11 @@ class JobRunRequest(BaseModel):
     spec: str
 
 
+# ---------------------------------------------------------------------------
+# Legacy synchronous endpoint (B1 — kept for backwards compat + tests)
+# ---------------------------------------------------------------------------
+
+
 @router.post("/run", response_model=JobRun)
 async def run_job(
     req: JobRunRequest,
@@ -43,7 +65,12 @@ async def run_job(
     registry = request.app.state.agent_registry
 
     runtime = AgentRuntime(client=client, tools=tools)
-    orchestrator = Orchestrator(runtime=runtime, agents=registry)
+    orchestrator = Orchestrator(
+        runtime=runtime,
+        agents=registry,
+        sandbox_mode=settings.sandbox_mode,
+        sandbox_image=settings.sandbox_image,
+    )
 
     workspace = settings.jobs_dir / req.plan.meta.plan_id
     log.info(
@@ -60,6 +87,149 @@ async def run_job(
         job_id=job.job_id,
         plan_id=job.plan_id,
         status=job.status.value,
-        workspace=job.workspace,
     )
+
+    # Register in store so the download endpoint can find it.
+    entry = _store_mod.create_entry(job)
+    entry.finish(job)
+
     return job
+
+
+# ---------------------------------------------------------------------------
+# Async job start + SSE streaming (B2)
+# ---------------------------------------------------------------------------
+
+
+@router.post("", status_code=202)
+async def start_job(
+    req: JobRunRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    client: AsyncAnthropic = Depends(get_anthropic_client),
+    tools: ToolRegistry = Depends(get_tool_registry),
+) -> dict:
+    settings = get_settings()
+    registry = request.app.state.agent_registry
+
+    job_id = secrets.token_hex(8)
+    initial_job = JobRun(
+        job_id=job_id,
+        plan_id=req.plan.meta.plan_id,
+        status=JobStatus.PENDING,
+        started_at=datetime.now(UTC),
+        workspace=str(settings.jobs_dir / job_id),
+        tasks={
+            t.id: TaskRun(task_id=t.id, agent_id=t.agent_id)
+            for t in req.plan.dag.tasks
+        },
+    )
+    entry = _store_mod.create_entry(initial_job)
+
+    runtime = AgentRuntime(client=client, tools=tools)
+    orchestrator = Orchestrator(
+        runtime=runtime,
+        agents=registry,
+        sandbox_mode=settings.sandbox_mode,
+        sandbox_image=settings.sandbox_image,
+    )
+    workspace = settings.jobs_dir / job_id
+
+    async def run_bg() -> None:
+        async def on_event(snapshot: JobRun) -> None:
+            entry.push(snapshot)
+
+        log.info("job.async.start", job_id=job_id, plan_id=req.plan.meta.plan_id)
+        try:
+            final = await orchestrator.run(
+                req.plan,
+                spec=req.spec,
+                workspace=workspace,
+                job_id=job_id,
+                on_event=on_event,
+            )
+            entry.finish(final)
+        except Exception as exc:
+            bad = entry.job.model_copy(deep=True)
+            bad.status = JobStatus.FAILED
+            bad.error = f"{type(exc).__name__}: {exc}"
+            bad.finished_at = datetime.now(UTC)
+            entry.finish(bad)
+            log.error("job.async.error", job_id=job_id, error=str(exc))
+        finally:
+            log.info("job.async.done", job_id=job_id)
+
+    background_tasks.add_task(run_bg)
+
+    return {"job_id": job_id, "plan_id": req.plan.meta.plan_id}
+
+
+@router.get("/{job_id}", response_model=JobRun)
+async def get_job(job_id: str) -> JobRun:
+    entry = _store_mod.get_entry(job_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+    return entry.job
+
+
+@router.get("/{job_id}/events")
+async def stream_job_events(job_id: str) -> StreamingResponse:
+    entry = _store_mod.get_entry(job_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+
+    async def event_stream():
+        idx = 0
+        while True:
+            # Yield all buffered events since last check.
+            while idx < len(entry.events):
+                yield f"data: {entry.events[idx]}\n\n"
+                idx += 1
+
+            if entry.done:
+                # Send the definitive final state and close.
+                yield f"data: {entry.job.model_dump_json()}\n\n"
+                break
+
+            await asyncio.sleep(0.05)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/{job_id}/download")
+async def download_job(job_id: str) -> Response:
+    entry = _store_mod.get_entry(job_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+    if not entry.done:
+        raise HTTPException(status_code=409, detail="job has not finished yet")
+
+    workspace_str = entry.job.workspace
+    if not workspace_str:
+        raise HTTPException(status_code=404, detail="workspace path not available")
+
+    workspace = Path(workspace_str)
+    if not workspace.exists():
+        raise HTTPException(status_code=404, detail="workspace directory not found")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(workspace.rglob("*")):
+            if f.is_file():
+                zf.write(f, f.relative_to(workspace))
+    buf.seek(0)
+
+    return Response(
+        content=buf.read(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="job-{job_id}.zip"',
+        },
+    )

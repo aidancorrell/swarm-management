@@ -1,0 +1,51 @@
+id: backend-coder
+name: Backend Coder
+version: 0.1.0
+description: Implements server-side logic, API endpoints, data models, and CLI entry points.
+
+abilities:
+  languages:
+    python: 95
+    typescript: 75
+    go: 50
+    rust: 40
+  domains:
+    api_design: 90
+    database: 85
+    auth: 80
+    ui: 10
+    distributed_systems: 60
+    security: 65
+    build_config: 50
+  task_types:
+    implementation: 95
+    refactor: 75
+    debugging: 70
+    testing: 50
+    documentation: 60
+    scaffolding: 20
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.3
+
+max_iterations: 5
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - backend
+  - python
+  - api
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+
+system_prompt_path: ./prompts/backend-coder.system.md
+output_schema: code_changes

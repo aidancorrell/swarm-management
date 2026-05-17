@@ -137,18 +137,16 @@ async def test_run_unknown_tool_surfaces_error(tmp_path: Path) -> None:
             stop_reason="tool_use",
             content=[
                 FakeBlock(
-                    type="tool_use", id="c1", name="run_tests", input={}
+                    type="tool_use", id="c1", name="search_codebase", input={}
                 )
             ],
         ),
         FakeResponse(content=[FakeBlock(type="text", text="ok")]),
     )
     runtime = AgentRuntime(client=client, tools=default_registry())
-    # Agent declares only run_tests, which isn't in default_registry.
-    agent = _make_agent(tools=[])  # bypass declared-tools restriction
-    # We have to override declared tools to call unknown ones; simulate by
-    # giving the model a tool call for a tool it didn't declare. Runtime
-    # should still capture the failure.
+    # Agent declares no tools; model still emits a tool_use block for a tool
+    # that is not registered. Runtime should capture the failure gracefully.
+    agent = _make_agent(tools=[])
     result = await runtime.run(
         agent,
         prompt="...",

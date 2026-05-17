@@ -1,0 +1,52 @@
+id: tester
+name: Tester
+version: 0.1.0
+description: Writes tests and executes the test suite to verify implementations.
+
+abilities:
+  languages:
+    python: 90
+    typescript: 80
+    go: 40
+    rust: 30
+  domains:
+    api_design: 50
+    database: 55
+    auth: 40
+    ui: 40
+    distributed_systems: 30
+    security: 50
+    build_config: 60
+  task_types:
+    implementation: 40
+    refactor: 30
+    debugging: 75
+    testing: 95
+    documentation: 50
+    scaffolding: 20
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.2
+
+max_iterations: 6
+context_window_target: 60000
+cost_tier: standard
+
+tags:
+  - testing
+  - python
+  - typescript
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+  - run_tests
+
+system_prompt_path: ./prompts/tester.system.md
+output_schema: test_results
