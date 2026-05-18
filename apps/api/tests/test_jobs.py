@@ -7,7 +7,6 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,48 +14,39 @@ import pytest
 from fastapi.testclient import TestClient
 from swarm_api import store as job_store
 from swarm_api.config import get_settings
-from swarm_api.deps import get_anthropic_client
+from swarm_api.deps import get_provider_registry
 from swarm_api.main import create_app
+from swarm_core.providers import ProviderRegistry
+from swarm_core.providers.chat import ChatContentBlock, ChatResponse
 
 
-@dataclass
-class FakeBlock:
-    type: str
-    text: str = ""
-    id: str = ""
-    name: str = ""
-    input: dict[str, Any] = field(default_factory=dict)
+class FakeChatClient:
+    """Capture-and-replay ChatClient for job endpoint tests."""
 
-
-@dataclass
-class FakeResponse:
-    content: list[FakeBlock]
-    stop_reason: str = "end_turn"
-
-
-class FakeMessages:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
-        self.responses: list[FakeResponse] = []
+        self._responses: list[ChatResponse] = []
 
-    def queue(self, *responses: FakeResponse) -> None:
-        self.responses.extend(responses)
+    def queue(self, *responses: ChatResponse) -> None:
+        self._responses.extend(responses)
 
-    async def create(self, **kwargs: Any) -> FakeResponse:
+    async def create(self, **kwargs: Any) -> ChatResponse:
         self.calls.append(copy.deepcopy(kwargs))
-        if not self.responses:
-            raise RuntimeError("FakeMessages exhausted")
-        return self.responses.pop(0)
+        if not self._responses:
+            raise RuntimeError("FakeChatClient exhausted")
+        return self._responses.pop(0)
 
 
-class FakeAnthropic:
-    def __init__(self) -> None:
-        self.messages = FakeMessages()
+def _make_registry(fake_chat: FakeChatClient) -> ProviderRegistry:
+    """Wrap a FakeChatClient in a ProviderRegistry."""
+    registry = ProviderRegistry()
+    registry.register_chat("anthropic", fake_chat)
+    return registry
 
 
 @pytest.fixture
-def fake_anthropic() -> FakeAnthropic:
-    return FakeAnthropic()
+def fake_chat() -> FakeChatClient:
+    return FakeChatClient()
 
 
 @pytest.fixture(autouse=True)
@@ -69,12 +59,13 @@ def _clear_job_store() -> Iterator[None]:
 
 @pytest.fixture
 def job_client(
-    fake_anthropic: FakeAnthropic, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    fake_chat: FakeChatClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
     monkeypatch.setenv("JOBS_DIR", str(tmp_path / "jobs"))
     get_settings.cache_clear()
     app = create_app()
-    app.dependency_overrides[get_anthropic_client] = lambda: fake_anthropic
+    fake_registry = _make_registry(fake_chat)
+    app.dependency_overrides[get_provider_registry] = lambda: fake_registry
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -105,13 +96,13 @@ def _plan(plan_id: str = "test-plan-1") -> dict[str, Any]:
 
 
 def test_run_completes_a_single_task_job(
-    job_client: TestClient, fake_anthropic: FakeAnthropic, tmp_path: Path
+    job_client: TestClient, fake_chat: FakeChatClient, tmp_path: Path
 ) -> None:
-    fake_anthropic.messages.queue(
-        FakeResponse(
+    fake_chat.queue(
+        ChatResponse(
             stop_reason="tool_use",
             content=[
-                FakeBlock(
+                ChatContentBlock(
                     type="tool_use",
                     id="c1",
                     name="write_file",
@@ -119,7 +110,10 @@ def test_run_completes_a_single_task_job(
                 )
             ],
         ),
-        FakeResponse(content=[FakeBlock(type="text", text="scaffolded.")]),
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="scaffolded.")],
+            stop_reason="end_turn",
+        ),
     )
 
     res = job_client.post(
@@ -144,7 +138,7 @@ def test_run_completes_a_single_task_job(
 
 
 def test_run_marks_dependents_skipped_when_upstream_fails(
-    job_client: TestClient, fake_anthropic: FakeAnthropic
+    job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
     # First task uses an unknown agent — it'll be flagged FAILED before any
     # LLM call. The dependent task should be SKIPPED.
@@ -177,11 +171,11 @@ def test_run_marks_dependents_skipped_when_upstream_fails(
     assert "not registered" in body["tasks"]["first"]["error"]
     assert body["tasks"]["second"]["status"] == "skipped"
     # No LLM calls should have been made.
-    assert fake_anthropic.messages.calls == []
+    assert fake_chat.calls == []
 
 
 def test_run_independent_branches_still_run_after_failure(
-    job_client: TestClient, fake_anthropic: FakeAnthropic
+    job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
     plan = _plan("p-mixed")
     plan["dag"]["tasks"] = [
@@ -204,8 +198,11 @@ def test_run_independent_branches_still_run_after_failure(
             "complexity": "small",
         },
     ]
-    fake_anthropic.messages.queue(
-        FakeResponse(content=[FakeBlock(type="text", text="ok")])
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="ok")],
+            stop_reason="end_turn",
+        )
     )
     res = job_client.post("/jobs/run", json={"plan": plan, "spec": "# Spec"})
     body = res.json()
@@ -220,10 +217,13 @@ def test_run_independent_branches_still_run_after_failure(
 
 
 def test_start_job_returns_202_and_job_id(
-    job_client: TestClient, fake_anthropic: FakeAnthropic
+    job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
-    fake_anthropic.messages.queue(
-        FakeResponse(content=[FakeBlock(type="text", text="done")])
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
     )
     res = job_client.post("/jobs", json={"plan": _plan("p-async"), "spec": "# Spec"})
     assert res.status_code == 202, res.text
@@ -233,10 +233,13 @@ def test_start_job_returns_202_and_job_id(
 
 
 def test_get_job_after_start_returns_state(
-    job_client: TestClient, fake_anthropic: FakeAnthropic
+    job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
-    fake_anthropic.messages.queue(
-        FakeResponse(content=[FakeBlock(type="text", text="done")])
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
     )
     start = job_client.post("/jobs", json={"plan": _plan("p-get"), "spec": "# Spec"})
     assert start.status_code == 202
@@ -256,11 +259,14 @@ def test_get_job_404_unknown(job_client: TestClient) -> None:
 
 
 def test_job_events_sse_streams_and_closes(
-    job_client: TestClient, fake_anthropic: FakeAnthropic
+    job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
     """SSE endpoint should stream events and eventually close."""
-    fake_anthropic.messages.queue(
-        FakeResponse(content=[FakeBlock(type="text", text="done")])
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
     )
     # Start job — BackgroundTask completes during post(), so entry.done==True.
     start = job_client.post("/jobs", json={"plan": _plan("p-sse"), "spec": "# Spec"})
@@ -283,13 +289,13 @@ def test_job_events_sse_streams_and_closes(
 
 
 def test_download_job_returns_zip(
-    job_client: TestClient, fake_anthropic: FakeAnthropic, tmp_path: Path
+    job_client: TestClient, fake_chat: FakeChatClient, tmp_path: Path
 ) -> None:
-    fake_anthropic.messages.queue(
-        FakeResponse(
+    fake_chat.queue(
+        ChatResponse(
             stop_reason="tool_use",
             content=[
-                FakeBlock(
+                ChatContentBlock(
                     type="tool_use",
                     id="w1",
                     name="write_file",
@@ -297,7 +303,10 @@ def test_download_job_returns_zip(
                 )
             ],
         ),
-        FakeResponse(content=[FakeBlock(type="text", text="wrote hello.txt")]),
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="wrote hello.txt")],
+            stop_reason="end_turn",
+        ),
     )
 
     start = job_client.post(

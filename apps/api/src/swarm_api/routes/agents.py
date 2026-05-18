@@ -1,8 +1,8 @@
 """Agent inspection + execution endpoints.
 
-- `GET /agents` — list loaded agent definitions (powers the spidergraph UI).
-- `GET /agents/{id}` — fetch a single definition.
-- `POST /agents/{id}/run` — stream a completion using the agent's system
+- ``GET /agents`` — list loaded agent definitions (powers the spidergraph UI).
+- ``GET /agents/{id}`` — fetch a single definition.
+- ``POST /agents/{id}/run`` — stream a completion using the agent's system
   prompt and model settings.
 """
 
@@ -12,9 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from swarm_core.agents import AgentRegistry
-from swarm_core.providers import Provider
+from swarm_core.providers import ProviderRegistry
 
-from ..deps import get_provider
+from ..deps import get_provider_registry
 from ..logging import get_logger
 
 router = APIRouter(prefix="/agents", tags=["agents"])
@@ -48,23 +48,21 @@ async def run_agent(
     agent_id: str,
     req: AgentRunRequest,
     request: Request,
-    provider: Provider = Depends(get_provider),
+    registry: ProviderRegistry = Depends(get_provider_registry),
 ) -> StreamingResponse:
-    registry = _registry(request)
-    agent = registry.get(agent_id)
+    agent_registry = _registry(request)
+    agent = agent_registry.get(agent_id)
     if agent is None:
         raise HTTPException(status_code=404, detail=f"Agent '{agent_id}' not found")
 
-    source = registry.source(agent_id)
+    source = agent_registry.source(agent_id)
     # Registry guarantees source is set for every loaded agent.
     assert source is not None
     system_prompt = (source.parent / agent.system_prompt_path).resolve().read_text(
         encoding="utf-8"
     )
 
-    extra: dict = {}
-    if agent.model.temperature is not None:
-        extra["temperature"] = agent.model.temperature
+    provider = registry.get_streaming(agent.model.provider or "anthropic")
 
     log.info(
         "agent.run.start",
@@ -72,6 +70,10 @@ async def run_agent(
         model=agent.model.preferred,
         prompt_len=len(req.prompt),
     )
+
+    extra: dict = {}
+    if agent.model.temperature is not None:
+        extra["temperature"] = agent.model.temperature
 
     async def stream():
         async for chunk in provider.complete(

@@ -25,19 +25,19 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from anthropic import AsyncAnthropic
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from swarm_core.orchestrator import Orchestrator
 from swarm_core.plans import Plan
+from swarm_core.providers import ProviderRegistry
 from swarm_core.runs import JobRun, JobStatus, TaskRun
 from swarm_core.runtime import AgentRuntime
 from swarm_core.tools import ToolRegistry
 
 from .. import store as _store_mod
 from ..config import get_settings
-from ..deps import get_anthropic_client, get_tool_registry
+from ..deps import get_provider_registry, get_tool_registry
 from ..logging import get_logger
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -58,13 +58,13 @@ class JobRunRequest(BaseModel):
 async def run_job(
     req: JobRunRequest,
     request: Request,
-    client: AsyncAnthropic = Depends(get_anthropic_client),
+    provider_registry: ProviderRegistry = Depends(get_provider_registry),
     tools: ToolRegistry = Depends(get_tool_registry),
 ) -> JobRun:
     settings = get_settings()
     registry = request.app.state.agent_registry
 
-    runtime = AgentRuntime(client=client, tools=tools)
+    runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
         runtime=runtime,
         agents=registry,
@@ -106,7 +106,7 @@ async def start_job(
     req: JobRunRequest,
     background_tasks: BackgroundTasks,
     request: Request,
-    client: AsyncAnthropic = Depends(get_anthropic_client),
+    provider_registry: ProviderRegistry = Depends(get_provider_registry),
     tools: ToolRegistry = Depends(get_tool_registry),
 ) -> dict:
     settings = get_settings()
@@ -126,7 +126,7 @@ async def start_job(
     )
     entry = _store_mod.create_entry(initial_job)
 
-    runtime = AgentRuntime(client=client, tools=tools)
+    runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
         runtime=runtime,
         agents=registry,

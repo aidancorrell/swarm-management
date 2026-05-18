@@ -1,53 +1,38 @@
-"""Tests for AgentRuntime: the LLM ↔ tool-call loop, with a fake Anthropic client."""
+"""Tests for AgentRuntime: the LLM ↔ tool-call loop, with a fake ChatClient."""
 
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from swarm_core.agents import AgentDefinition
+from swarm_core.providers.chat import ChatContentBlock, ChatResponse
+from swarm_core.providers.registry import ProviderRegistry
 from swarm_core.runtime import AgentRuntime
 from swarm_core.tools import ToolContext, default_registry
 
 
-@dataclass
-class FakeBlock:
-    type: str
-    text: str = ""
-    id: str = ""
-    name: str = ""
-    input: dict[str, Any] = field(default_factory=dict)
+class FakeChatClient:
+    """Capture-and-replay ChatClient for unit tests.
 
+    Queue responses with `.queue(...)`, inspect calls via `.calls`.
+    """
 
-@dataclass
-class FakeResponse:
-    content: list[FakeBlock]
-    stop_reason: str = "end_turn"
-
-
-class FakeMessages:
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
-        self.responses: list[FakeResponse] = []
+        self._responses: list[ChatResponse] = []
 
-    def returns(self, *responses: FakeResponse) -> FakeMessages:
-        self.responses = list(responses)
-        return self
+    def queue(self, *responses: ChatResponse) -> None:
+        self._responses.extend(responses)
 
-    async def create(self, **kwargs: Any) -> FakeResponse:
+    async def create(self, **kwargs: Any) -> ChatResponse:
         # Snapshot kwargs — the runtime mutates the messages list across
         # iterations, so we'd otherwise see the post-loop state.
         self.calls.append(copy.deepcopy(kwargs))
-        if not self.responses:
-            raise RuntimeError("FakeMessages exhausted")
-        return self.responses.pop(0)
-
-
-class FakeAnthropic:
-    def __init__(self) -> None:
-        self.messages = FakeMessages()
+        if not self._responses:
+            raise RuntimeError("FakeChatClient exhausted")
+        return self._responses.pop(0)
 
 
 def _make_agent(**overrides: Any) -> AgentDefinition:
@@ -64,11 +49,12 @@ def _make_agent(**overrides: Any) -> AgentDefinition:
 
 
 async def test_run_returns_text_on_end_turn(tmp_path: Path) -> None:
-    client = FakeAnthropic()
-    client.messages.returns(
-        FakeResponse(content=[FakeBlock(type="text", text="all done")])
-    )
-    runtime = AgentRuntime(client=client, tools=default_registry())
+    fake = FakeChatClient()
+    fake.queue(ChatResponse(
+        content=[ChatContentBlock(type="text", text="all done")],
+        stop_reason="end_turn",
+    ))
+    runtime = AgentRuntime(client=fake, tools=default_registry())
     result = await runtime.run(
         _make_agent(),
         prompt="do the thing",
@@ -80,7 +66,7 @@ async def test_run_returns_text_on_end_turn(tmp_path: Path) -> None:
     assert result.stop_reason == "end_turn"
     assert result.tool_calls == []
 
-    sent = client.messages.calls[0]
+    sent = fake.calls[0]
     assert sent["model"] == "claude-opus-4-7"
     assert sent["temperature"] == 0.2
     assert sent["system"] == "you are a test agent"
@@ -90,12 +76,12 @@ async def test_run_returns_text_on_end_turn(tmp_path: Path) -> None:
 
 
 async def test_run_executes_tool_calls_and_loops(tmp_path: Path) -> None:
-    client = FakeAnthropic()
-    client.messages.returns(
-        FakeResponse(
+    fake = FakeChatClient()
+    fake.queue(
+        ChatResponse(
             stop_reason="tool_use",
             content=[
-                FakeBlock(
+                ChatContentBlock(
                     type="tool_use",
                     id="call-1",
                     name="write_file",
@@ -103,9 +89,12 @@ async def test_run_executes_tool_calls_and_loops(tmp_path: Path) -> None:
                 )
             ],
         ),
-        FakeResponse(content=[FakeBlock(type="text", text="wrote it")]),
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="wrote it")],
+            stop_reason="end_turn",
+        ),
     )
-    runtime = AgentRuntime(client=client, tools=default_registry())
+    runtime = AgentRuntime(client=fake, tools=default_registry())
     result = await runtime.run(
         _make_agent(),
         prompt="write hello.txt",
@@ -123,7 +112,7 @@ async def test_run_executes_tool_calls_and_loops(tmp_path: Path) -> None:
     assert (tmp_path / "hello.txt").read_text() == "hi"
 
     # The second LLM call must have received the tool_result.
-    second_call = client.messages.calls[1]
+    second_call = fake.calls[1]
     user_msg = second_call["messages"][-1]
     assert user_msg["role"] == "user"
     assert user_msg["content"][0]["type"] == "tool_result"
@@ -131,19 +120,20 @@ async def test_run_executes_tool_calls_and_loops(tmp_path: Path) -> None:
 
 
 async def test_run_unknown_tool_surfaces_error(tmp_path: Path) -> None:
-    client = FakeAnthropic()
-    client.messages.returns(
-        FakeResponse(
+    fake = FakeChatClient()
+    fake.queue(
+        ChatResponse(
             stop_reason="tool_use",
             content=[
-                FakeBlock(
-                    type="tool_use", id="c1", name="search_codebase", input={}
-                )
+                ChatContentBlock(type="tool_use", id="c1", name="search_codebase", input={})
             ],
         ),
-        FakeResponse(content=[FakeBlock(type="text", text="ok")]),
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="ok")],
+            stop_reason="end_turn",
+        ),
     )
-    runtime = AgentRuntime(client=client, tools=default_registry())
+    runtime = AgentRuntime(client=fake, tools=default_registry())
     # Agent declares no tools; model still emits a tool_use block for a tool
     # that is not registered. Runtime should capture the failure gracefully.
     agent = _make_agent(tools=[])
@@ -159,12 +149,12 @@ async def test_run_unknown_tool_surfaces_error(tmp_path: Path) -> None:
 
 
 async def test_run_respects_max_iterations(tmp_path: Path) -> None:
-    client = FakeAnthropic()
+    fake = FakeChatClient()
     # Always returns tool_use → loop forever in theory.
-    looping_response = FakeResponse(
+    looping_response = ChatResponse(
         stop_reason="tool_use",
         content=[
-            FakeBlock(
+            ChatContentBlock(
                 type="tool_use",
                 id="c",
                 name="list_files",
@@ -172,8 +162,8 @@ async def test_run_respects_max_iterations(tmp_path: Path) -> None:
             )
         ],
     )
-    client.messages.returns(looping_response, looping_response, looping_response)
-    runtime = AgentRuntime(client=client, tools=default_registry())
+    fake.queue(looping_response, looping_response, looping_response)
+    runtime = AgentRuntime(client=fake, tools=default_registry())
     agent = _make_agent(max_iterations=3)
     result = await runtime.run(
         agent,
@@ -186,11 +176,12 @@ async def test_run_respects_max_iterations(tmp_path: Path) -> None:
 
 
 async def test_run_passes_no_tools_for_empty_list(tmp_path: Path) -> None:
-    client = FakeAnthropic()
-    client.messages.returns(
-        FakeResponse(content=[FakeBlock(type="text", text="done")])
-    )
-    runtime = AgentRuntime(client=client, tools=default_registry())
+    fake = FakeChatClient()
+    fake.queue(ChatResponse(
+        content=[ChatContentBlock(type="text", text="done")],
+        stop_reason="end_turn",
+    ))
+    runtime = AgentRuntime(client=fake, tools=default_registry())
     agent = _make_agent(tools=[])
     await runtime.run(
         agent,
@@ -198,5 +189,25 @@ async def test_run_passes_no_tools_for_empty_list(tmp_path: Path) -> None:
         system_prompt="...",
         context=ToolContext(workspace=tmp_path, agent_id="x", task_id="t1"),
     )
-    sent = client.messages.calls[0]
-    assert "tools" not in sent
+    sent = fake.calls[0]
+    assert sent["tools"] is None
+
+
+async def test_run_with_provider_registry(tmp_path: Path) -> None:
+    """AgentRuntime accepts a ProviderRegistry and routes to the right client."""
+    fake = FakeChatClient()
+    fake.queue(ChatResponse(
+        content=[ChatContentBlock(type="text", text="registry works")],
+        stop_reason="end_turn",
+    ))
+    registry = ProviderRegistry()
+    registry.register_chat("anthropic", fake)
+
+    runtime = AgentRuntime(client=registry, tools=default_registry())
+    result = await runtime.run(
+        _make_agent(),
+        prompt="test",
+        system_prompt="...",
+        context=ToolContext(workspace=tmp_path, agent_id="test-agent", task_id="t1"),
+    )
+    assert result.output == "registry works"

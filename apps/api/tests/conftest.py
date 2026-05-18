@@ -8,13 +8,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from swarm_api.config import get_settings
-from swarm_api.deps import get_provider
+from swarm_api.deps import get_provider_registry
 from swarm_api.main import create_app
-from swarm_core.providers import Message
+from swarm_core.providers import Message, ProviderRegistry
 
 
 class FakeProvider:
-    """Capture-and-replay provider for endpoint tests.
+    """Capture-and-replay streaming provider for endpoint tests.
 
     Use `.returns(*chunks)` to set what `complete()` should stream; inspect
     `.calls` afterwards to assert on model id, system prompt, kwargs, etc.
@@ -41,6 +41,13 @@ class FakeProvider:
             yield c
 
 
+def _make_fake_registry(provider: FakeProvider) -> ProviderRegistry:
+    """Wrap a FakeProvider in a ProviderRegistry for dependency override."""
+    registry = ProviderRegistry()
+    registry._streaming["anthropic"] = provider  # type: ignore[arg-type]
+    return registry
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     get_settings.cache_clear()
@@ -58,8 +65,9 @@ def fake_provider() -> FakeProvider:
 def client_with_fake_provider(
     client: TestClient, fake_provider: FakeProvider
 ) -> Iterator[TestClient]:
-    client.app.dependency_overrides[get_provider] = lambda: fake_provider
+    fake_registry = _make_fake_registry(fake_provider)
+    client.app.dependency_overrides[get_provider_registry] = lambda: fake_registry
     try:
         yield client
     finally:
-        client.app.dependency_overrides.pop(get_provider, None)
+        client.app.dependency_overrides.pop(get_provider_registry, None)

@@ -25,7 +25,7 @@ class Provider(Protocol):
         *,
         system: str | None = None,
         max_tokens: int = 4096,
-        temperature: float = 1.0,
+        temperature: float | None = None,
         **kwargs: object,
     ) -> AsyncIterator[str]:
         """Stream text chunks from the model.
