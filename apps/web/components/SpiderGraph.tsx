@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 /**
  * SVG radar/spider chart for an agent's ability scores.
  * No external deps — pure SVG geometry.
@@ -12,6 +14,10 @@ interface SpiderGraphProps {
   /** Tailwind-compatible hex color for the fill/stroke */
   color?: string;
   label?: string;
+  /** Show a selection ring around the chart */
+  selected?: boolean;
+  /** Called when the user clicks the chart */
+  onSelect?: () => void;
 }
 
 export function SpiderGraph({
@@ -19,7 +25,15 @@ export function SpiderGraph({
   size = 160,
   color = "#6366f1",
   label,
+  selected = false,
+  onSelect,
 }: SpiderGraphProps) {
+  const [hovered, setHovered] = useState(false);
+  const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number }>({
+    x: 0,
+    y: 0,
+  });
+
   // Take up to 8 axes; sort descending so highest scores are most prominent.
   const entries = Object.entries(abilities)
     .sort((a, b) => b[1] - a[1])
@@ -52,13 +66,42 @@ export function SpiderGraph({
     .map(([, score], i) => polarToXY((score / 100) * r, i).join(","))
     .join(" ");
 
+  const isInteractive = !!onSelect;
+
+  function handleMouseMove(e: React.MouseEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setTooltipPos({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+  }
+
   return (
-    <figure className="flex flex-col items-center gap-1">
+    <figure
+      className="flex flex-col items-center gap-1"
+      style={{ position: "relative" }}
+    >
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         aria-label={label ?? "Agent ability spider chart"}
+        style={{
+          cursor: isInteractive ? "pointer" : "default",
+          borderRadius: "50%",
+          outline:
+            selected
+              ? `2px solid ${color}`
+              : hovered && isInteractive
+                ? `2px solid ${color}88`
+                : "none",
+          outlineOffset: "2px",
+          transition: "outline 0.15s",
+        }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onMouseMove={handleMouseMove}
+        onClick={isInteractive ? onSelect : undefined}
       >
         {/* Guide rings */}
         {rings.map((p) => (
@@ -119,6 +162,63 @@ export function SpiderGraph({
           );
         })}
       </svg>
+
+      {/* Hover tooltip */}
+      {hovered && (
+        <div
+          style={{
+            position: "absolute",
+            left: tooltipPos.x + 8,
+            top: tooltipPos.y + 8,
+            zIndex: 50,
+            pointerEvents: "none",
+            background: "#1e293b",
+            color: "#f1f5f9",
+            borderRadius: 6,
+            padding: "6px 8px",
+            fontSize: 11,
+            minWidth: 120,
+            boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+          }}
+        >
+          {entries.map(([axisLabel, score]) => (
+            <div
+              key={axisLabel}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                marginBottom: 3,
+              }}
+            >
+              <span style={{ width: 60, flexShrink: 0, color: "#94a3b8" }}>
+                {axisLabel}
+              </span>
+              <div
+                style={{
+                  flex: 1,
+                  height: 4,
+                  background: "#334155",
+                  borderRadius: 2,
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${score}%`,
+                    height: "100%",
+                    background: color,
+                    borderRadius: 2,
+                  }}
+                />
+              </div>
+              <span style={{ width: 24, textAlign: "right", color: "#f1f5f9" }}>
+                {score}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {label && (
         <figcaption className="text-[10px] font-medium text-slate-500 tracking-wide uppercase">

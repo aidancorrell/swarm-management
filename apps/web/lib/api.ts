@@ -33,6 +33,31 @@ export async function listAgents(): Promise<AgentSummary[]> {
   return res.json();
 }
 
+/** Full agent definition as returned by GET /agents (detailed shape). */
+export interface AgentAbilities {
+  languages?: Record<string, number>;
+  domains?: Record<string, number>;
+  task_types?: Record<string, number>;
+  [k: string]: Record<string, number> | undefined;
+}
+
+export interface AgentInfo {
+  id: string;
+  name: string;
+  description: string;
+  cost_tier: "cheap" | "standard" | "premium" | "local";
+  tags: string[];
+  model: { preferred: string; provider: string | null; fallback: string[] };
+  abilities: AgentAbilities;
+  version: string;
+}
+
+export async function fetchAgents(): Promise<AgentInfo[]> {
+  const res = await fetch(`${API_URL}/agents`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
 // ---------------------------------------------------------------------------
 // Plans
 // ---------------------------------------------------------------------------

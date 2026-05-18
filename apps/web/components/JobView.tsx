@@ -2,8 +2,8 @@
 
 import { cn } from "@/lib/utils";
 import { downloadJobUrl } from "@/lib/api";
-import type { JobRun, TaskRun, TaskStatus } from "@/lib/api";
-import { SpiderGraph } from "./SpiderGraph";
+import type { AgentInfo, JobRun, TaskRun, TaskStatus } from "@/lib/api";
+import { SpiderGraph, flattenAbilities } from "./SpiderGraph";
 
 const STATUS_COLOR: Record<TaskStatus, string> = {
   pending: "bg-slate-100 text-slate-600",
@@ -86,10 +86,12 @@ export function JobView({
   job,
   running,
   error,
+  agents = [],
 }: {
   job: JobRun | null;
   running: boolean;
   error: string | null;
+  agents?: AgentInfo[];
 }) {
   if (running && !job) {
     return (
@@ -113,6 +115,9 @@ export function JobView({
   }
 
   if (!job) return null;
+
+  // Build a lookup from agentId → AgentInfo for live ability data.
+  const agentInfoById = new Map<string, AgentInfo>(agents.map((a) => [a.id, a]));
 
   const taskList: TaskRun[] = Object.values(job.tasks);
   const deployedAgentIds = [...new Set(taskList.map((t) => t.agent_id))];
@@ -180,11 +185,16 @@ export function JobView({
           </h3>
           <div className="flex flex-wrap gap-4">
             {deployedAgentIds.map((agentId) => {
-              const abilities = AGENT_ABILITIES[agentId];
-              if (!abilities) return null;
+              // Prefer live agent data from the API; fall back to hardcoded.
+              const liveAgent = agentInfoById.get(agentId);
+              const abilities = liveAgent
+                ? flattenAbilities(liveAgent.abilities)
+                : AGENT_ABILITIES[agentId];
+              if (!abilities || Object.keys(abilities).length < 3) return null;
               const color = AGENT_COLORS[agentId] ?? "#6366f1";
               const agentTasks = taskList.filter((t) => t.agent_id === agentId);
               const anyRunning = agentTasks.some((t) => t.status === "running");
+              const modelName = liveAgent?.model.preferred ?? null;
               return (
                 <div
                   key={agentId}
@@ -201,6 +211,9 @@ export function JobView({
                   <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                     {agentId}
                   </p>
+                  {modelName && (
+                    <p className="text-[9px] text-slate-400">{modelName}</p>
+                  )}
                   <p className="text-[10px] text-slate-400">
                     {agentTasks.filter((t) => t.status === "completed").length}/
                     {agentTasks.length} task

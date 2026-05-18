@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { PromptForm } from "@/components/PromptForm";
 import { SpecEditor } from "@/components/SpecEditor";
@@ -8,10 +8,12 @@ import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
 import {
   PlanValidationError,
+  fetchAgents,
   startJob,
   streamAgentRun,
   streamJobEvents,
   validatePlan,
+  type AgentInfo,
   type JobRun,
   type ValidatedPlanResponse,
 } from "@/lib/api";
@@ -28,7 +30,17 @@ export default function Home() {
   const [job, setJob] = useState<JobRun | null>(null);
   const [jobRunning, setJobRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Fetch agents once on mount for roster + manual mode.
+  useEffect(() => {
+    fetchAgents()
+      .then(setAgents)
+      .catch(() => {
+        // Agents fetch is best-effort; don't block the UI.
+      });
+  }, []);
 
   function reset() {
     abortRef.current?.abort();
@@ -133,6 +145,7 @@ export default function Home() {
     abortRef.current = controller;
 
     try {
+      // Use the (potentially manually modified) plan state.
       const { job_id } = await startJob(plan.plan, spec);
 
       for await (const snapshot of streamJobEvents(job_id, {
@@ -189,13 +202,15 @@ export default function Home() {
           raw={planRaw}
           plan={plan}
           error={step === "plan" ? error : null}
+          agents={agents}
+          onPlanChange={setPlan}
           onExecute={step === "plan" && plan ? executePlan : undefined}
           executing={jobRunning}
         />
       )}
 
       {step === "execute" && (
-        <JobView job={job} running={jobRunning} error={error} />
+        <JobView job={job} running={jobRunning} error={error} agents={agents} />
       )}
 
       {error && step === "spec" && (

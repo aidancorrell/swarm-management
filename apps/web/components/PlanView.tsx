@@ -1,7 +1,9 @@
 "use client";
 
+import { useState, useCallback } from "react";
 import { cn } from "@/lib/utils";
-import type { TaskNode, ValidatedPlanResponse } from "@/lib/api";
+import type { TaskNode, ValidatedPlanResponse, AgentInfo } from "@/lib/api";
+import { flattenAbilities } from "./SpiderGraph";
 
 const COMPLEXITY_COLOR: Record<TaskNode["complexity"], string> = {
   small: "bg-emerald-100 text-emerald-800",
@@ -9,11 +11,42 @@ const COMPLEXITY_COLOR: Record<TaskNode["complexity"], string> = {
   large: "bg-rose-100 text-rose-800",
 };
 
+type Mode = "auto" | "manual";
+
+/**
+ * Simple heuristic: warn when the reassigned agent has low ability for the
+ * task type implied by the task title keywords.
+ */
+function hasMismatchWarning(task: TaskNode, agent: AgentInfo | undefined): boolean {
+  if (!agent) return false;
+  const title = task.title.toLowerCase();
+  const abilities = agent.abilities;
+
+  // Flatten all scores so we can check cross-group keys.
+  const flat = flattenAbilities(abilities);
+
+  const checks: Array<{ keywords: string[]; abilityKey: string }> = [
+    { keywords: ["test", "testing", "spec"], abilityKey: "testing" },
+    { keywords: ["backend", "api", "server"], abilityKey: "api_design" },
+    { keywords: ["frontend", "ui", "component"], abilityKey: "ui" },
+  ];
+
+  for (const { keywords, abilityKey } of checks) {
+    if (keywords.some((kw) => title.includes(kw))) {
+      const score = flat[abilityKey] ?? 0;
+      if (score < 40) return true;
+    }
+  }
+  return false;
+}
+
 export function PlanView({
   streaming,
   raw,
   plan,
   error,
+  agents,
+  onPlanChange,
   onExecute,
   executing,
 }: {
@@ -21,9 +54,48 @@ export function PlanView({
   raw: string;
   plan: ValidatedPlanResponse | null;
   error: string | null;
+  agents?: AgentInfo[];
+  onPlanChange?: (plan: ValidatedPlanResponse) => void;
   onExecute?: () => void;
   executing?: boolean;
 }) {
+  const [mode, setMode] = useState<Mode>("auto");
+
+  // Local task overrides: taskId → agentId (only populated in manual mode).
+  const [agentOverrides, setAgentOverrides] = useState<Record<string, string>>({});
+
+  const handleAgentChange = useCallback(
+    (taskId: string, newAgentId: string) => {
+      setAgentOverrides((prev) => {
+        const next = { ...prev, [taskId]: newAgentId };
+        // If the original agent is re-selected, remove the override.
+        if (plan) {
+          const original = plan.plan.dag.tasks.find((t) => t.id === taskId)?.agent_id;
+          if (original === newAgentId) {
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            const { [taskId]: _, ...rest } = next;
+            return rest;
+          }
+        }
+        return next;
+      });
+
+      if (plan && onPlanChange) {
+        const updatedTasks = plan.plan.dag.tasks.map((t) =>
+          t.id === taskId ? { ...t, agent_id: newAgentId } : t,
+        );
+        onPlanChange({
+          ...plan,
+          plan: {
+            ...plan.plan,
+            dag: { tasks: updatedTasks },
+          },
+        });
+      }
+    },
+    [plan, onPlanChange],
+  );
+
   if (streaming) {
     return (
       <section className="rounded-md border border-slate-200 bg-white p-4">
@@ -64,6 +136,11 @@ export function PlanView({
   const meta = plan.plan.meta;
   const blockedByUnknown = plan.unknown_agents.length > 0;
 
+  // Build agent lookup map for manual mode.
+  const agentById = new Map<string, AgentInfo>(
+    (agents ?? []).map((a) => [a.id, a]),
+  );
+
   return (
     <section className="space-y-4">
       <header className="flex items-baseline justify-between">
@@ -78,13 +155,39 @@ export function PlanView({
             {meta.planner_model && <> · model {meta.planner_model}</>}
           </p>
         </div>
-        {blockedByUnknown && (
-          <span className="text-xs text-amber-700">
-            {plan.unknown_agents.length} task
-            {plan.unknown_agents.length === 1 ? "" : "s"} assigned to unknown
-            agents
-          </span>
-        )}
+
+        <div className="flex items-center gap-3">
+          {blockedByUnknown && (
+            <span className="text-xs text-amber-700">
+              {plan.unknown_agents.length} task
+              {plan.unknown_agents.length === 1 ? "" : "s"} assigned to unknown
+              agents
+            </span>
+          )}
+
+          {/* Mode toggle */}
+          <div className="flex rounded-md border border-slate-200 text-xs">
+            {(["auto", "manual"] as Mode[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setMode(m);
+                  // Reset overrides when switching back to auto.
+                  if (m === "auto") setAgentOverrides({});
+                }}
+                className={cn(
+                  "px-3 py-1 capitalize",
+                  mode === m
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-50",
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
 
       {onExecute && (
@@ -107,6 +210,13 @@ export function PlanView({
               B1 — the rest of the roster lands in B3.
             </p>
           )}
+          {mode === "manual" && Object.keys(agentOverrides).length > 0 && (
+            <p className="mt-2 text-xs text-indigo-700">
+              {Object.keys(agentOverrides).length} task
+              {Object.keys(agentOverrides).length === 1 ? "" : "s"} reassigned
+              manually.
+            </p>
+          )}
         </div>
       )}
 
@@ -121,6 +231,16 @@ export function PlanView({
                 const t = taskById.get(tid);
                 if (!t) return null;
                 const unknown = plan.unknown_agents.includes(t.id);
+                const effectiveAgentId = agentOverrides[t.id] ?? t.agent_id;
+                const assignedAgent = agentById.get(effectiveAgentId);
+                const mismatch =
+                  mode === "manual" &&
+                  t.id in agentOverrides &&
+                  hasMismatchWarning(
+                    { ...t, agent_id: effectiveAgentId },
+                    assignedAgent,
+                  );
+
                 return (
                   <article
                     key={t.id}
@@ -145,18 +265,50 @@ export function PlanView({
                     <h3 className="font-medium text-slate-900">{t.title}</h3>
                     <p className="mt-1 text-xs text-slate-600">{t.description}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        className={cn(
-                          "rounded-md px-2 py-0.5 font-mono",
-                          unknown
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-slate-100 text-slate-700",
-                        )}
-                        title={unknown ? "Agent not in loaded registry" : undefined}
-                      >
-                        {t.agent_id}
-                        {unknown && " ⚠"}
-                      </span>
+                      {mode === "manual" && agents && agents.length > 0 ? (
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={effectiveAgentId}
+                            onChange={(e) =>
+                              handleAgentChange(t.id, e.target.value)
+                            }
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700 focus:border-indigo-400 focus:outline-none"
+                          >
+                            {/* Keep original if it's not in the loaded agents list */}
+                            {!agents.find((a) => a.id === t.agent_id) && (
+                              <option value={t.agent_id}>{t.agent_id}</option>
+                            )}
+                            {agents.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.id}
+                              </option>
+                            ))}
+                          </select>
+                          {mismatch && (
+                            <span
+                              title="This agent may have low ability for this task type"
+                              className="text-amber-500"
+                            >
+                              ⚠
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 font-mono",
+                            unknown
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-slate-100 text-slate-700",
+                          )}
+                          title={
+                            unknown ? "Agent not in loaded registry" : undefined
+                          }
+                        >
+                          {t.agent_id}
+                          {unknown && " ⚠"}
+                        </span>
+                      )}
                       {t.depends_on.length > 0 && (
                         <span className="text-slate-500">
                           ← {t.depends_on.join(", ")}
