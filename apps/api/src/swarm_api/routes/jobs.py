@@ -10,6 +10,7 @@ Three ways to run a job:
                     returns {job_id, plan_id} immediately with HTTP 202.
                     Stream progress via GET /jobs/{id}/events.
 
+  GET  /jobs              — list all jobs (newest first).
   GET  /jobs/{id}           — poll current JobRun state.
   GET  /jobs/{id}/events    — SSE stream of JobRun snapshots (one event per
                               state transition, final event on done).
@@ -90,7 +91,7 @@ async def run_job(
     )
 
     # Register in store so the download endpoint can find it.
-    entry = _store_mod.create_entry(job)
+    entry = _store_mod.create_entry(job, plan=req.plan, spec=req.spec)
     entry.finish(job)
 
     return job
@@ -124,7 +125,7 @@ async def start_job(
             for t in req.plan.dag.tasks
         },
     )
-    entry = _store_mod.create_entry(initial_job)
+    entry = _store_mod.create_entry(initial_job, plan=req.plan, spec=req.spec)
 
     runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
@@ -162,6 +163,12 @@ async def start_job(
     background_tasks.add_task(run_bg)
 
     return {"job_id": job_id, "plan_id": req.plan.meta.plan_id}
+
+
+@router.get("", response_model=list[JobRun])
+async def list_jobs() -> list[JobRun]:
+    entries = await _store_mod.list_entries()
+    return [e.job for e in sorted(entries, key=lambda e: e.job.started_at, reverse=True)]
 
 
 @router.get("/{job_id}", response_model=JobRun)

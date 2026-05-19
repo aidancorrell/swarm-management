@@ -11,6 +11,8 @@ dependencies = [
     "structlog>=24.4",
     "swarm-core",
     "openai>=1.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "psycopg[binary]>=3.0",
 ]
 
 [project.optional-dependencies]
@@ -18,6 +20,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "httpx>=0.27",
+    "aiosqlite>=0.20",
 ]
 
 [build-system]

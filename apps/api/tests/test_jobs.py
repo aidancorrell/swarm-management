@@ -62,6 +62,7 @@ def job_client(
     fake_chat: FakeChatClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
     monkeypatch.setenv("JOBS_DIR", str(tmp_path / "jobs"))
+    monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     get_settings.cache_clear()
     app = create_app()
     fake_registry = _make_registry(fake_chat)
@@ -69,6 +70,7 @@ def job_client(
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    get_settings.cache_clear()
 
 
 def _plan(plan_id: str = "test-plan-1") -> dict[str, Any]:
@@ -332,3 +334,27 @@ def test_download_job_returns_zip(
         names = zf.namelist()
     # The workspace should at least contain PROJECT_GUIDE.md
     assert any("PROJECT_GUIDE.md" in n or "hello.txt" in n for n in names)
+
+
+def test_list_jobs_returns_all(
+    job_client: TestClient, fake_chat: FakeChatClient
+) -> None:
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
+    )
+    start = job_client.post("/jobs", json={"plan": _plan("p-list"), "spec": "# Spec"})
+    assert start.status_code == 202
+    job_id = start.json()["job_id"]
+
+    state = job_client.get(f"/jobs/{job_id}").json()
+    assert state["status"] in {"completed", "failed"}
+
+    res = job_client.get("/jobs")
+    assert res.status_code == 200
+    jobs_list = res.json()
+    assert isinstance(jobs_list, list)
+    assert len(jobs_list) >= 1
+    assert job_id in [j["job_id"] for j in jobs_list]

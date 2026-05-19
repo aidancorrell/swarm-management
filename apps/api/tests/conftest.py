@@ -49,11 +49,13 @@ def _make_fake_registry(provider: FakeProvider) -> ProviderRegistry:
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(monkeypatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     get_settings.cache_clear()
     app = create_app()
     with TestClient(app) as c:
         yield c
+    get_settings.cache_clear()
 
 
 @pytest.fixture

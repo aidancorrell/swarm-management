@@ -2,21 +2,112 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from swarm_core.agents.loader import load_agents_dir
+from swarm_core.runs import JobStatus, TaskStatus
 
+from . import store as _store_mod
 from .config import get_settings
+from .db import Base, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
 from .routes import agents, estimate, health, jobs, plans
+
+
+async def _resume_incomplete_jobs(app: FastAPI) -> None:
+    """Re-run any jobs that were in-flight when the API last stopped."""
+    log = get_logger(__name__)
+    from anthropic import AsyncAnthropic
+    from swarm_core.orchestrator import Orchestrator
+    from swarm_core.runtime import AgentRuntime
+    from swarm_core.tools import default_registry
+
+    settings = get_settings()
+    incomplete = await _store_mod.load_incomplete_jobs()
+    if not incomplete:
+        return
+
+    log.info("resume.jobs.found", count=len(incomplete))
+
+    for entry in incomplete:
+        if entry.plan is None:
+            log.warning("resume.skip.no_plan", job_id=entry.job.job_id)
+            entry.job.status = JobStatus.FAILED
+            entry.job.error = "cannot resume: plan not stored"
+            entry.job.finished_at = datetime.now(UTC)
+            entry.finish(entry.job)
+            continue
+
+        # Reset RUNNING tasks to FAILED (they were interrupted mid-execution).
+        for tr in entry.job.tasks.values():
+            if tr.status == TaskStatus.RUNNING:
+                tr.status = TaskStatus.FAILED
+                tr.error = "interrupted by restart"
+                tr.finished_at = datetime.now(UTC)
+
+        pending = [t for t in entry.job.tasks.values() if t.status == TaskStatus.PENDING]
+        if not pending:
+            any_failed = any(
+                t.status in {TaskStatus.FAILED, TaskStatus.SKIPPED}
+                for t in entry.job.tasks.values()
+            )
+            entry.job.status = JobStatus.FAILED if any_failed else JobStatus.COMPLETED
+            entry.job.finished_at = datetime.now(UTC)
+            entry.finish(entry.job)
+            log.info("resume.job.no_pending", job_id=entry.job.job_id, status=entry.job.status)
+            continue
+
+        log.info("resume.job.rerun", job_id=entry.job.job_id, pending=len(pending))
+
+        async def _rerun(ent=entry) -> None:
+            try:
+                client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+                tools = default_registry()
+                runtime = AgentRuntime(client=client, tools=tools)
+                orchestrator = Orchestrator(
+                    runtime=runtime,
+                    agents=app.state.agent_registry,
+                    sandbox_mode=settings.sandbox_mode,
+                    sandbox_image=settings.sandbox_image,
+                )
+                workspace = settings.jobs_dir / ent.job.job_id
+
+                async def on_event(snapshot) -> None:
+                    ent.push(snapshot)
+
+                final = await orchestrator.run(
+                    ent.plan,
+                    spec=ent.spec,
+                    workspace=workspace,
+                    job_id=ent.job.job_id,
+                    on_event=on_event,
+                )
+                ent.finish(final)
+            except Exception as exc:
+                get_logger(__name__).error(
+                    "resume.job.error", job_id=ent.job.job_id, error=str(exc)
+                )
+
+        task = asyncio.create_task(_rerun())
+        task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     log = get_logger(__name__)
+
+    # DB setup — create_all for now; add Alembic when schema stabilises.
+    engine = make_engine()
+    session_factory = make_session_factory(engine)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    _store_mod.init_store(engine, session_factory)
+    log.info("db.ready", url=str(settings.database_url))
 
     registry = load_agents_dir(settings.agents_dir)
     app.state.agent_registry = registry
@@ -27,7 +118,11 @@ async def lifespan(app: FastAPI):
         ids=[a.id for a in registry.list()],
     )
 
+    await _resume_incomplete_jobs(app)
+
     yield
+
+    await engine.dispose()
 
 
 def create_app() -> FastAPI:
