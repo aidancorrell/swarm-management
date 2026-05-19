@@ -2,18 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { cn } from "@/lib/utils";
 import { PromptForm } from "@/components/PromptForm";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
 import {
   PlanValidationError,
+  estimateCost,
   fetchAgents,
+  listJobs,
   startJob,
   streamAgentRun,
   streamJobEvents,
   validatePlan,
   type AgentInfo,
+  type CostEstimate,
   type JobRun,
   type ValidatedPlanResponse,
 } from "@/lib/api";
@@ -31,15 +35,13 @@ export default function Home() {
   const [jobRunning, setJobRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [estimate, setEstimate] = useState<CostEstimate | null>(null);
+  const [history, setHistory] = useState<JobRun[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Fetch agents once on mount for roster + manual mode.
   useEffect(() => {
-    fetchAgents()
-      .then(setAgents)
-      .catch(() => {
-        // Agents fetch is best-effort; don't block the UI.
-      });
+    fetchAgents().then(setAgents).catch(() => {});
+    listJobs().then(setHistory).catch(() => {});
   }, []);
 
   function reset() {
@@ -54,6 +56,7 @@ export default function Home() {
     setJob(null);
     setJobRunning(false);
     setError(null);
+    setEstimate(null);
   }
 
   async function runArchitect(prompt: string) {
@@ -123,6 +126,8 @@ export default function Home() {
         plannerModel: "claude-opus-4-7",
       });
       setPlan(validated);
+      // Fetch cost estimate in background — non-blocking.
+      estimateCost(validated.plan).then(setEstimate).catch(() => {});
     } catch (err) {
       if (err instanceof PlanValidationError) {
         setError(
@@ -157,6 +162,8 @@ export default function Home() {
           snapshot.status === "failed" ||
           snapshot.status === "cancelled"
         ) {
+          // Refresh history when job finishes.
+          listJobs().then(setHistory).catch(() => {});
           break;
         }
       }
@@ -203,6 +210,7 @@ export default function Home() {
           plan={plan}
           error={step === "plan" ? error : null}
           agents={agents}
+          estimate={estimate}
           onPlanChange={setPlan}
           onExecute={step === "plan" && plan ? executePlan : undefined}
           executing={jobRunning}
@@ -218,7 +226,60 @@ export default function Home() {
           {error}
         </div>
       )}
+
+      {step === "prompt" && history.length > 0 && (
+        <JobHistory jobs={history} />
+      )}
     </main>
+  );
+}
+
+function JobHistory({ jobs }: { jobs: JobRun[] }) {
+  const STATUS_COLOR: Record<string, string> = {
+    completed: "text-emerald-700 bg-emerald-50",
+    failed: "text-red-700 bg-red-50",
+    running: "text-blue-700 bg-blue-50",
+    pending: "text-slate-600 bg-slate-100",
+    cancelled: "text-slate-500 bg-slate-100",
+  };
+  return (
+    <section className="rounded-md border border-slate-200 bg-white p-4">
+      <h2 className="mb-3 text-sm font-medium text-slate-700">
+        Recent jobs ({jobs.length})
+      </h2>
+      <ul className="space-y-2">
+        {jobs.slice(0, 10).map((j) => {
+          const total = Object.keys(j.tasks).length;
+          const done = Object.values(j.tasks).filter(
+            (t) => t.status === "completed",
+          ).length;
+          return (
+            <li
+              key={j.job_id}
+              className="flex items-center justify-between rounded border border-slate-100 px-3 py-2 text-xs"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-medium capitalize",
+                    STATUS_COLOR[j.status] ?? "text-slate-600 bg-slate-100",
+                  )}
+                >
+                  {j.status}
+                </span>
+                <code className="text-slate-500">{j.job_id}</code>
+                <span className="text-slate-400">
+                  {done}/{total} tasks
+                </span>
+              </div>
+              <span className="text-slate-400">
+                {new Date(j.started_at).toLocaleString()}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

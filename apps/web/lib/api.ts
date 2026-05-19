@@ -245,6 +245,47 @@ export function downloadJobUrl(jobId: string): string {
   return `${API_URL}/jobs/${jobId}/download`;
 }
 
+export async function listJobs(): Promise<JobRun[]> {
+  const res = await fetch(`${API_URL}/jobs`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+// ---------------------------------------------------------------------------
+// Cost estimation (Phase 2 P2.D)
+// ---------------------------------------------------------------------------
+
+export interface TaskEstimate {
+  task_id: string;
+  agent_id: string;
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+export interface CostEstimate {
+  tasks: TaskEstimate[];
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number;
+  currency: string;
+  note: string;
+}
+
+export async function estimateCost(
+  plan: Plan,
+  maxTokensPerTask = 8192,
+): Promise<CostEstimate> {
+  const res = await fetch(`${API_URL}/estimate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan, max_tokens_per_task: maxTokensPerTask }),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
 // ---------------------------------------------------------------------------
 // Jobs — legacy synchronous endpoint (kept for reference)
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { cn } from "@/lib/utils";
-import type { TaskNode, ValidatedPlanResponse, AgentInfo } from "@/lib/api";
+import type { TaskNode, ValidatedPlanResponse, AgentInfo, CostEstimate } from "@/lib/api";
 import { flattenAbilities } from "./SpiderGraph";
 
 const COMPLEXITY_COLOR: Record<TaskNode["complexity"], string> = {
@@ -46,6 +46,7 @@ export function PlanView({
   plan,
   error,
   agents,
+  estimate,
   onPlanChange,
   onExecute,
   executing,
@@ -55,6 +56,7 @@ export function PlanView({
   plan: ValidatedPlanResponse | null;
   error: string | null;
   agents?: AgentInfo[];
+  estimate?: CostEstimate | null;
   onPlanChange?: (plan: ValidatedPlanResponse) => void;
   onExecute?: () => void;
   executing?: boolean;
@@ -191,27 +193,38 @@ export function PlanView({
       </header>
 
       {onExecute && (
-        <div>
-          <button
-            type="button"
-            onClick={onExecute}
-            disabled={executing}
-            className={cn(
-              "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
-              "disabled:cursor-not-allowed disabled:opacity-50",
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onExecute}
+              disabled={executing}
+              className={cn(
+                "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
+                "disabled:cursor-not-allowed disabled:opacity-50",
+              )}
+            >
+              {executing ? "Running…" : "Execute plan"}
+            </button>
+            {estimate && !executing && (
+              <span
+                className="rounded-md bg-slate-100 px-3 py-1.5 text-xs text-slate-600"
+                title={estimate.note}
+              >
+                ~${estimate.total_cost_usd.toFixed(3)} est. ·{" "}
+                {(estimate.total_input_tokens / 1000).toFixed(0)}k in /{" "}
+                {(estimate.total_output_tokens / 1000).toFixed(0)}k out tokens
+              </span>
             )}
-          >
-            {executing ? "Running…" : "Execute plan"}
-          </button>
+          </div>
           {blockedByUnknown && (
-            <p className="mt-2 text-xs text-amber-700">
+            <p className="text-xs text-amber-700">
               Tasks with unknown agents will fail; their dependents will be
-              skipped. Only <code>scaffolder</code> is implemented in Stage
-              B1 — the rest of the roster lands in B3.
+              skipped.
             </p>
           )}
           {mode === "manual" && Object.keys(agentOverrides).length > 0 && (
-            <p className="mt-2 text-xs text-indigo-700">
+            <p className="text-xs text-indigo-700">
               {Object.keys(agentOverrides).length} task
               {Object.keys(agentOverrides).length === 1 ? "" : "s"} reassigned
               manually.
