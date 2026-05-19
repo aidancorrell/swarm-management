@@ -40,6 +40,8 @@ function hasMismatchWarning(task: TaskNode, agent: AgentInfo | undefined): boole
   return false;
 }
 
+const KNOWN_PROVIDERS = ["anthropic", "openai", "ollama"] as const;
+
 export function PlanView({
   streaming,
   raw,
@@ -47,6 +49,8 @@ export function PlanView({
   error,
   agents,
   estimate,
+  providerOverrides = {},
+  onProviderOverrideChange,
   onPlanChange,
   onExecute,
   executing,
@@ -57,6 +61,8 @@ export function PlanView({
   error: string | null;
   agents?: AgentInfo[];
   estimate?: CostEstimate | null;
+  providerOverrides?: Record<string, string>;
+  onProviderOverrideChange?: (overrides: Record<string, string>) => void;
   onPlanChange?: (plan: ValidatedPlanResponse) => void;
   onExecute?: () => void;
   executing?: boolean;
@@ -287,7 +293,6 @@ export function PlanView({
                             }
                             className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700 focus:border-indigo-400 focus:outline-none"
                           >
-                            {/* Keep original if it's not in the loaded agents list */}
                             {!agents.find((a) => a.id === t.agent_id) && (
                               <option value={t.agent_id}>{t.agent_id}</option>
                             )}
@@ -295,6 +300,23 @@ export function PlanView({
                               <option key={a.id} value={a.id}>
                                 {a.id}
                               </option>
+                            ))}
+                          </select>
+                          <select
+                            value={providerOverrides[effectiveAgentId] ?? ""}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              const next = { ...providerOverrides };
+                              if (v) next[effectiveAgentId] = v;
+                              else delete next[effectiveAgentId];
+                              onProviderOverrideChange?.(next);
+                            }}
+                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600 focus:border-indigo-400 focus:outline-none"
+                            title="Provider override"
+                          >
+                            <option value="">default</option>
+                            {KNOWN_PROVIDERS.map((p) => (
+                              <option key={p} value={p}>{p}</option>
                             ))}
                           </select>
                           {mismatch && (

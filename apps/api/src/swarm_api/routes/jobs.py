@@ -48,6 +48,7 @@ log = get_logger(__name__)
 class JobRunRequest(BaseModel):
     plan: Plan
     spec: str
+    agent_provider_overrides: dict[str, str] = {}  # agent_id → provider name
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +82,12 @@ async def run_job(
         workspace=str(workspace),
     )
 
-    job = await orchestrator.run(req.plan, spec=req.spec, workspace=workspace)
+    job = await orchestrator.run(
+        req.plan,
+        spec=req.spec,
+        workspace=workspace,
+        agent_provider_overrides=req.agent_provider_overrides or None,
+    )
 
     log.info(
         "job.run.finish",
@@ -148,6 +154,7 @@ async def start_job(
                 workspace=workspace,
                 job_id=job_id,
                 on_event=on_event,
+                agent_provider_overrides=req.agent_provider_overrides or None,
             )
             entry.finish(final)
         except Exception as exc:

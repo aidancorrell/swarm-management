@@ -175,11 +175,12 @@ export interface JobRun {
 export async function startJob(
   plan: Plan,
   spec: string,
+  agentProviderOverrides: Record<string, string> = {},
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan, spec }),
+    body: JSON.stringify({ plan, spec, agent_provider_overrides: agentProviderOverrides }),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");

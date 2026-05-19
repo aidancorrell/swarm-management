@@ -53,6 +53,7 @@ class Orchestrator:
         job_id: str | None = None,
         on_event: EventCallback | None = None,
         max_tokens_per_task: int = 8192,
+        agent_provider_overrides: dict[str, str] | None = None,
     ) -> JobRun:
         workspace = workspace.resolve()
         workspace.mkdir(parents=True, exist_ok=True)
@@ -114,6 +115,7 @@ class Orchestrator:
                             on_event=on_event,
                             max_tokens=max_tokens_per_task,
                             task_by_id=task_by_id,
+                            agent_provider_overrides=agent_provider_overrides or {},
                         )
                         for t in runnable
                     ]
@@ -141,6 +143,7 @@ class Orchestrator:
         on_event: EventCallback | None,
         max_tokens: int,
         task_by_id: dict[str, TaskNode],
+        agent_provider_overrides: dict[str, str] | None = None,
     ) -> None:
         tr = job.tasks[task.id]
         tr.status = TaskStatus.RUNNING
@@ -165,6 +168,7 @@ class Orchestrator:
             sandbox_image=self._sandbox_image,
         )
 
+        provider_override = (agent_provider_overrides or {}).get(task.agent_id)
         try:
             result = await self._runtime.run(
                 agent,
@@ -172,6 +176,7 @@ class Orchestrator:
                 system_prompt=system_prompt,
                 context=context,
                 max_tokens=max_tokens,
+                provider_override=provider_override,
             )
             tr.output = result.output
             tr.iterations = result.iterations

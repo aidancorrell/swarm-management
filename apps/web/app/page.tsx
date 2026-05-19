@@ -37,6 +37,7 @@ export default function Home() {
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [estimate, setEstimate] = useState<CostEstimate | null>(null);
   const [history, setHistory] = useState<JobRun[]>([]);
+  const [providerOverrides, setProviderOverrides] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function Home() {
     setJobRunning(false);
     setError(null);
     setEstimate(null);
+    setProviderOverrides({});
   }
 
   async function runArchitect(prompt: string) {
@@ -151,7 +153,7 @@ export default function Home() {
 
     try {
       // Use the (potentially manually modified) plan state.
-      const { job_id } = await startJob(plan.plan, spec);
+      const { job_id } = await startJob(plan.plan, spec, providerOverrides);
 
       for await (const snapshot of streamJobEvents(job_id, {
         signal: controller.signal,
@@ -211,6 +213,8 @@ export default function Home() {
           error={step === "plan" ? error : null}
           agents={agents}
           estimate={estimate}
+          providerOverrides={providerOverrides}
+          onProviderOverrideChange={setProviderOverrides}
           onPlanChange={setPlan}
           onExecute={step === "plan" && plan ? executePlan : undefined}
           executing={jobRunning}

@@ -53,9 +53,12 @@ class AgentRuntime:
         self._client = client
         self._tools = tools
 
-    def _get_chat_client(self, agent: AgentDefinition) -> ChatClient:
+    def _get_chat_client(
+        self, agent: AgentDefinition, provider_override: str | None = None
+    ) -> ChatClient:
         if isinstance(self._client, ProviderRegistry):
-            return self._client.get_chat(agent.model.provider or "anthropic")
+            provider = provider_override or agent.model.provider or "anthropic"
+            return self._client.get_chat(provider)
         return self._client  # Direct ChatClient
 
     async def run(
@@ -66,8 +69,9 @@ class AgentRuntime:
         system_prompt: str,
         context: ToolContext,
         max_tokens: int = 8192,
+        provider_override: str | None = None,
     ) -> AgentRunResult:
-        chat_client = self._get_chat_client(agent)
+        chat_client = self._get_chat_client(agent, provider_override)
         schemas = self._tools.anthropic_schemas(agent.tools) if agent.tools else None
 
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
