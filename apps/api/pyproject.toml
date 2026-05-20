@@ -11,6 +11,7 @@ dependencies = [
     "structlog>=24.4",
     "swarm-core",
     "openai>=1.0",
+    "google-genai>=1.0",
     "sqlalchemy[asyncio]>=2.0",
     "psycopg[binary]>=3.0",
 ]

@@ -8,6 +8,7 @@ alongside Anthropic, plus a normalized ChatClient for tool-use.
 from .anthropic import AnthropicChatClient, AnthropicProvider
 from .base import Message, Provider
 from .chat import ChatClient, ChatContentBlock, ChatResponse
+from .gemini_provider import GeminiChatClient, GeminiProvider
 from .ollama_provider import OllamaChatClient, OllamaProvider
 from .openai_provider import OpenAIChatClient, OpenAIProvider
 from .registry import ProviderRegistry
@@ -18,6 +19,8 @@ __all__ = [
     "ChatClient",
     "ChatContentBlock",
     "ChatResponse",
+    "GeminiChatClient",
+    "GeminiProvider",
     "Message",
     "OllamaChatClient",
     "OllamaProvider",

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     anthropic_api_key: str = Field(default="", alias="ANTHROPIC_API_KEY")
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    google_api_key: str = Field(default="", alias="GOOGLE_API_KEY")
     ollama_base_url: str = Field(default="", alias="OLLAMA_BASE_URL")
     database_url: str = Field(
         default="postgresql+psycopg://swarm:swarm@localhost:5432/swarm",

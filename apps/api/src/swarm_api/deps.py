@@ -10,6 +10,8 @@ from fastapi import HTTPException
 from swarm_core.providers import (
     AnthropicChatClient,
     AnthropicProvider,
+    GeminiChatClient,
+    GeminiProvider,
     OllamaChatClient,
     OllamaProvider,
     OpenAIChatClient,
@@ -47,16 +49,24 @@ def get_provider_registry() -> ProviderRegistry:
             chat=OllamaChatClient(base_url=settings.ollama_base_url),
         )
 
+    if settings.google_api_key:
+        r.register(
+            "google",
+            streaming=GeminiProvider(api_key=settings.google_api_key),
+            chat=GeminiChatClient(api_key=settings.google_api_key),
+        )
+
     if not (
         r.has_provider("anthropic")
         or r.has_provider("openai")
         or r.has_provider("ollama")
+        or r.has_provider("google")
     ):
         raise HTTPException(
             status_code=503,
             detail=(
                 "No LLM provider configured. "
-                "Set ANTHROPIC_API_KEY, OPENAI_API_KEY, or OLLAMA_BASE_URL."
+                "Set ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, or OLLAMA_BASE_URL."
             ),
         )
 

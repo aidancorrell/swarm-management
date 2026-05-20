@@ -40,7 +40,7 @@ function hasMismatchWarning(task: TaskNode, agent: AgentInfo | undefined): boole
   return false;
 }
 
-const KNOWN_PROVIDERS = ["anthropic", "openai", "ollama"] as const;
+const KNOWN_PROVIDERS = ["anthropic", "openai", "google", "ollama"] as const;
 
 export function PlanView({
   streaming,

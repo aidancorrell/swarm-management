@@ -122,6 +122,19 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # Drain or cancel pending fire-and-forget DB write tasks before closing
+    # the engine pool — avoids connection races on shutdown (critical in tests).
+    pending = list(_store_mod._bg_tasks)
+    if pending:
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*pending, return_exceptions=True),
+                timeout=2.0,
+            )
+        except TimeoutError:
+            for task in pending:
+                task.cancel()
+
     await engine.dispose()
 
 
