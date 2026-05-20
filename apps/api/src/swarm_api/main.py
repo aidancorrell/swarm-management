@@ -11,11 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from swarm_core.agents.loader import load_agents_dir
 from swarm_core.runs import JobStatus, TaskStatus
 
+from . import repo_store as _repo_store_mod
 from . import store as _store_mod
 from .config import get_settings
 from .db import Base, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
-from .routes import agents, estimate, health, jobs, plans
+from .routes import agents, estimate, health, jobs, plans, repos
 
 
 async def _resume_incomplete_jobs(app: FastAPI) -> None:
@@ -104,9 +105,22 @@ async def lifespan(app: FastAPI):
     # DB setup — create_all for now; add Alembic when schema stabilises.
     engine = make_engine()
     session_factory = make_session_factory(engine)
+
+    # Enable pgvector extension on Postgres (no-op on SQLite — errors ignored).
+    db_url = str(settings.database_url)
+    if "sqlite" not in db_url:
+        try:
+            async with engine.begin() as conn:
+                await conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
+        except Exception as _ext_err:
+            log.warning("pgvector.extension.skip", error=str(_ext_err))
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
     _store_mod.init_store(engine, session_factory)
+    _repo_store_mod.init_repo_store(engine, session_factory)
+    await _repo_store_mod.load_repos()
     log.info("db.ready", url=str(settings.database_url))
 
     registry = load_agents_dir(settings.agents_dir)
@@ -136,6 +150,7 @@ async def lifespan(app: FastAPI):
                 task.cancel()
 
     await engine.dispose()
+    _repo_store_mod.clear_repo_store()
 
 
 def create_app() -> FastAPI:
@@ -161,6 +176,7 @@ def create_app() -> FastAPI:
     app.include_router(plans.router)
     app.include_router(jobs.router)
     app.include_router(estimate.router)
+    app.include_router(repos.router)
 
     return app
 

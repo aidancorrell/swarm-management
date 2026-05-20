@@ -9,14 +9,20 @@ every file path is resolved relative to that root and checked for escape.
 Phase 1 B1 ships file tools. Phase 1 B2 adds shell tools (execute_shell,
 run_tests) — safe in Docker sandbox, usable with SANDBOX_MODE=direct for
 local dev.
+
+Phase 3 adds `CodeSearchTool` for searching ingested codebases. It is NOT
+auto-registered in `default_registry()` because it requires a `repo_id`
+at runtime; callers must instantiate and register it explicitly.
 """
 
 from .base import Tool, ToolContext
+from .code_search import CodeSearchTool
 from .files import ListFiles, ReadFile, WriteFile
 from .registry import ToolRegistry, default_registry
 from .shell import ExecuteShell, RunTests
 
 __all__ = [
+    "CodeSearchTool",
     "ExecuteShell",
     "ListFiles",
     "ReadFile",
