@@ -34,11 +34,12 @@ from swarm_core.plans import Plan
 from swarm_core.providers import ProviderRegistry
 from swarm_core.runs import JobRun, JobStatus, TaskRun
 from swarm_core.runtime import AgentRuntime
-from swarm_core.tools import ToolRegistry
+from swarm_core.tools import CodeSearchTool, ToolRegistry, default_registry
 
+from .. import repo_store as _repo_store
 from .. import store as _store_mod
 from ..config import get_settings
-from ..deps import get_provider_registry, get_tool_registry
+from ..deps import get_provider_registry
 from ..logging import get_logger
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -49,6 +50,47 @@ class JobRunRequest(BaseModel):
     plan: Plan
     spec: str
     agent_provider_overrides: dict[str, str] = {}  # agent_id → provider name
+    repo_id: str | None = None
+
+
+def _build_tools(repo_id: str | None) -> ToolRegistry:
+    """Build a ToolRegistry, optionally injecting a CodeSearchTool for the given repo."""
+    tools = default_registry()
+    if repo_id:
+
+        async def _search(
+            repo_id: str,
+            query: str,
+            kind: str = "both",
+            limit: int = 10,
+        ) -> dict:
+            results: dict = {}
+            if kind in ("symbols", "both"):
+                syms = await _repo_store.search_symbols(repo_id, query, limit)
+                results["symbols"] = [
+                    {
+                        "name": s.name,
+                        "qualified_name": s.qualified_name,
+                        "type": s.symbol_type,
+                        "file": s.file_path,
+                        "lines": f"{s.line_start}-{s.line_end}",
+                    }
+                    for s in syms
+                ]
+            if kind in ("chunks", "both"):
+                chunks = await _repo_store.search_chunks(repo_id, query, limit)
+                results["chunks"] = [
+                    {
+                        "file": c.file_path,
+                        "lines": f"{c.line_start}-{c.line_end}",
+                        "content": c.content[:500],
+                    }
+                    for c in chunks
+                ]
+            return results
+
+        tools.register(CodeSearchTool(search_fn=_search, repo_id=repo_id))
+    return tools
 
 
 # ---------------------------------------------------------------------------
@@ -61,11 +103,11 @@ async def run_job(
     req: JobRunRequest,
     request: Request,
     provider_registry: ProviderRegistry = Depends(get_provider_registry),
-    tools: ToolRegistry = Depends(get_tool_registry),
 ) -> JobRun:
     settings = get_settings()
     registry = request.app.state.agent_registry
 
+    tools = _build_tools(req.repo_id)
     runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
         runtime=runtime,
@@ -114,7 +156,6 @@ async def start_job(
     background_tasks: BackgroundTasks,
     request: Request,
     provider_registry: ProviderRegistry = Depends(get_provider_registry),
-    tools: ToolRegistry = Depends(get_tool_registry),
 ) -> dict:
     settings = get_settings()
     registry = request.app.state.agent_registry
@@ -133,6 +174,7 @@ async def start_job(
     )
     entry = _store_mod.create_entry(initial_job, plan=req.plan, spec=req.spec)
 
+    tools = _build_tools(req.repo_id)
     runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
         runtime=runtime,

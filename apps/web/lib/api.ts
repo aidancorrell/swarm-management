@@ -176,11 +176,17 @@ export async function startJob(
   plan: Plan,
   spec: string,
   agentProviderOverrides: Record<string, string> = {},
+  repoId?: string,
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ plan, spec, agent_provider_overrides: agentProviderOverrides }),
+    body: JSON.stringify({
+      plan,
+      spec,
+      agent_provider_overrides: agentProviderOverrides,
+      repo_id: repoId ?? null,
+    }),
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
@@ -249,6 +255,39 @@ export function downloadJobUrl(jobId: string): string {
 export async function listJobs(): Promise<JobRun[]> {
   const res = await fetch(`${API_URL}/jobs`, { cache: "no-store" });
   if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+// ---------------------------------------------------------------------------
+// Repos (Phase 3)
+// ---------------------------------------------------------------------------
+
+export interface RepoInfo {
+  id: string;
+  name: string;
+  path: string;
+  url: string | null;
+  status: "pending" | "ingesting" | "ready" | "failed";
+  error: string | null;
+  symbol_count: number;
+  chunk_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listRepos(): Promise<RepoInfo[]> {
+  const res = await fetch(`${API_URL}/repos`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+export async function ingestRepo(path: string): Promise<RepoInfo> {
+  const res = await fetch(`${API_URL}/repos`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();
 }
 

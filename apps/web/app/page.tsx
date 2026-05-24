@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { PromptForm } from "@/components/PromptForm";
+import { RepoSelector } from "@/components/RepoSelector";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
@@ -11,7 +12,9 @@ import {
   PlanValidationError,
   estimateCost,
   fetchAgents,
+  ingestRepo,
   listJobs,
+  listRepos,
   startJob,
   streamAgentRun,
   streamJobEvents,
@@ -19,6 +22,7 @@ import {
   type AgentInfo,
   type CostEstimate,
   type JobRun,
+  type RepoInfo,
   type ValidatedPlanResponse,
 } from "@/lib/api";
 
@@ -38,11 +42,16 @@ export default function Home() {
   const [estimate, setEstimate] = useState<CostEstimate | null>(null);
   const [history, setHistory] = useState<JobRun[]>([]);
   const [providerOverrides, setProviderOverrides] = useState<Record<string, string>>({});
+  const [repos, setRepos] = useState<RepoInfo[]>([]);
+  const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
+  const [ingestingRepo, setIngestingRepo] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     fetchAgents().then(setAgents).catch(() => {});
     listJobs().then(setHistory).catch(() => {});
+    listRepos().then(setRepos).catch(() => {});
   }, []);
 
   function reset() {
@@ -59,6 +68,37 @@ export default function Home() {
     setError(null);
     setEstimate(null);
     setProviderOverrides({});
+    // Do NOT reset selectedRepoId — user likely wants to keep their selection.
+  }
+
+  async function handleIngest(path: string) {
+    if (ingestingRepo) return;
+    setIngestingRepo(true);
+    try {
+      const newRepo = await ingestRepo(path);
+      setRepos((prev) => {
+        const without = prev.filter((r) => r.id !== newRepo.id);
+        return [...without, newRepo];
+      });
+      // Poll every 2 s until status is ready or failed.
+      pollRef.current = setInterval(async () => {
+        try {
+          const updated = await listRepos();
+          setRepos(updated);
+          const repo = updated.find((r) => r.id === newRepo.id);
+          if (repo && (repo.status === "ready" || repo.status === "failed")) {
+            clearInterval(pollRef.current!);
+            pollRef.current = null;
+            setIngestingRepo(false);
+          }
+        } catch {
+          // ignore transient fetch errors during polling
+        }
+      }, 2000);
+    } catch (err) {
+      setError((err as Error).message);
+      setIngestingRepo(false);
+    }
   }
 
   async function runArchitect(prompt: string) {
@@ -67,10 +107,15 @@ export default function Home() {
     setSpecStreaming(true);
     setStep("spec");
 
+    const selectedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
+    const effectivePrompt = selectedRepoId
+      ? `[REPO CONTEXT: repo_id=${selectedRepoId} — ingested codebase with ${selectedRepo?.symbol_count ?? 0} symbols]\n\n${prompt}`
+      : prompt;
+
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      for await (const chunk of streamAgentRun("architect", prompt, {
+      for await (const chunk of streamAgentRun("architect", effectivePrompt, {
         signal: controller.signal,
       })) {
         setSpec((prev) => prev + chunk);

@@ -104,10 +104,11 @@ async def test_registry_anthropic_schemas() -> None:
         assert s["input_schema"]["type"] == "object"
 
 
-async def test_registry_rejects_unknown_tool() -> None:
+async def test_registry_skips_unknown_tool() -> None:
+    # Unknown tool names are silently omitted so optional runtime-injected
+    # tools (e.g. code_search) can appear in agent YAML without errors.
     r = default_registry()
-    with pytest.raises(KeyError):
-        r.anthropic_schemas(["does_not_exist"])
+    assert r.anthropic_schemas(["does_not_exist"]) == []
 
 
 async def test_registry_rejects_duplicate_registration() -> None:

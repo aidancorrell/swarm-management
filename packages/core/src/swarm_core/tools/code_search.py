@@ -72,3 +72,11 @@ class CodeSearchTool:
             return json.dumps(result, indent=2)
         except Exception as exc:
             return json.dumps({"error": str(exc)})
+
+    async def execute(self, params: dict[str, Any], context: Any) -> str:
+        """Satisfy the Tool protocol so the runtime can call this tool."""
+        return await self(
+            query=params.get("query", ""),
+            kind=params.get("kind", "both"),
+            limit=params.get("limit", 10),
+        )

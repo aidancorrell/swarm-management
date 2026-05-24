@@ -46,6 +46,7 @@ tools:
   - write_file
   - list_files
   - execute_shell
+  - code_search
 
 system_prompt_path: ./prompts/backend-coder.system.md
 output_schema: code_changes

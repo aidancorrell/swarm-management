@@ -177,3 +177,52 @@ async def delete_repo(repo_id: str) -> None:
         raise HTTPException(404, f"repo {repo_id!r} not found")
     _repo_store._repos.pop(repo_id, None)
     # TODO: clean up symbols + chunks from DB
+
+
+class SearchOut(BaseModel):
+    symbols: list[dict]
+    chunks: list[dict]
+
+
+@router.get("/{repo_id}/search", response_model=SearchOut)
+async def search_repo(
+    repo_id: str,
+    q: str,
+    kind: str = "both",
+    limit: int = 10,
+) -> SearchOut:
+    record = _repo_store.get_repo(repo_id)
+    if record is None:
+        raise HTTPException(404, f"repo {repo_id!r} not found")
+
+    if kind not in ("symbols", "chunks", "both"):
+        raise HTTPException(400, "kind must be 'symbols', 'chunks', or 'both'")
+
+    symbols: list[dict] = []
+    chunks: list[dict] = []
+
+    if kind in ("symbols", "both"):
+        sym_records = await _repo_store.search_symbols(repo_id, q, limit)
+        symbols = [
+            {
+                "name": s.name,
+                "qualified_name": s.qualified_name,
+                "type": s.symbol_type,
+                "file": s.file_path,
+                "lines": f"{s.line_start}-{s.line_end}",
+            }
+            for s in sym_records
+        ]
+
+    if kind in ("chunks", "both"):
+        chunk_records = await _repo_store.search_chunks(repo_id, q, limit)
+        chunks = [
+            {
+                "file": c.file_path,
+                "lines": f"{c.line_start}-{c.line_end}",
+                "content": c.content[:500],
+            }
+            for c in chunk_records
+        ]
+
+    return SearchOut(symbols=symbols, chunks=chunks)

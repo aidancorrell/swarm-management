@@ -37,14 +37,16 @@ class ToolRegistry:
     def anthropic_schemas(self, names: list[str]) -> list[dict[str, Any]]:
         """Return Anthropic-format tool schemas for the requested tool names.
 
-        Raises `KeyError` if any name is unknown — the agent registry should
-        have caught this at load time, but we re-validate here for safety.
+        Tools listed by an agent that are not present in the registry are
+        silently skipped. This allows optional runtime-injected tools (like
+        ``code_search``) to be declared in agent YAML without causing errors
+        when no repo is configured for a job.
         """
         result: list[dict[str, Any]] = []
         for n in names:
             tool = self._tools.get(n)
             if tool is None:
-                raise KeyError(f"unknown tool: {n!r}")
+                continue
             result.append(
                 {
                     "name": tool.name,
