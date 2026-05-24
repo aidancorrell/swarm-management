@@ -45,6 +45,7 @@ export default function Home() {
   const [repos, setRepos] = useState<RepoInfo[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
   const [ingestingRepo, setIngestingRepo] = useState(false);
+  const [openPr, setOpenPr] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -53,6 +54,8 @@ export default function Home() {
     listJobs().then(setHistory).catch(() => {});
     listRepos().then(setRepos).catch(() => {});
   }, []);
+
+  const selectedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
 
   function reset() {
     abortRef.current?.abort();
@@ -68,6 +71,7 @@ export default function Home() {
     setError(null);
     setEstimate(null);
     setProviderOverrides({});
+    setOpenPr(false);
     // Do NOT reset selectedRepoId — user likely wants to keep their selection.
   }
 
@@ -198,7 +202,13 @@ export default function Home() {
 
     try {
       // Use the (potentially manually modified) plan state.
-      const { job_id } = await startJob(plan.plan, spec, providerOverrides);
+      const { job_id } = await startJob(
+        plan.plan,
+        spec,
+        providerOverrides,
+        selectedRepoId ?? undefined,
+        openPr,
+      );
 
       for await (const snapshot of streamJobEvents(job_id, {
         signal: controller.signal,
@@ -251,19 +261,31 @@ export default function Home() {
       )}
 
       {(step === "plan" || step === "execute") && (
-        <PlanView
-          streaming={planStreaming}
-          raw={planRaw}
-          plan={plan}
-          error={step === "plan" ? error : null}
-          agents={agents}
-          estimate={estimate}
-          providerOverrides={providerOverrides}
-          onProviderOverrideChange={setProviderOverrides}
-          onPlanChange={setPlan}
-          onExecute={step === "plan" && plan ? executePlan : undefined}
-          executing={jobRunning}
-        />
+        <>
+          <PlanView
+            streaming={planStreaming}
+            raw={planRaw}
+            plan={plan}
+            error={step === "plan" ? error : null}
+            agents={agents}
+            estimate={estimate}
+            providerOverrides={providerOverrides}
+            onProviderOverrideChange={setProviderOverrides}
+            onPlanChange={setPlan}
+            onExecute={step === "plan" && plan ? executePlan : undefined}
+            executing={jobRunning}
+          />
+          {plan && selectedRepo?.url && (
+            <label className="flex items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={openPr}
+                onChange={(e) => setOpenPr(e.target.checked)}
+              />
+              Open GitHub PR on completion
+            </label>
+          )}
+        </>
       )}
 
       {step === "execute" && (

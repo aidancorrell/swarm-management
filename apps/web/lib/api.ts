@@ -177,6 +177,8 @@ export async function startJob(
   spec: string,
   agentProviderOverrides: Record<string, string> = {},
   repoId?: string,
+  openPr?: boolean,
+  prTitle?: string,
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
@@ -186,6 +188,8 @@ export async function startJob(
       spec,
       agent_provider_overrides: agentProviderOverrides,
       repo_id: repoId ?? null,
+      open_pr: openPr ?? false,
+      pr_title: prTitle ?? null,
     }),
   });
   if (!res.ok) {

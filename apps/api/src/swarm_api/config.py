@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     # "docker" spins up a container per tool call with --network none.
     sandbox_mode: str = Field(default="direct", alias="SANDBOX_MODE")
     sandbox_image: str = Field(default="swarm-sandbox:latest", alias="SANDBOX_IMAGE")
+    github_token: str = Field(default="", alias="GITHUB_TOKEN")
 
 
 @lru_cache

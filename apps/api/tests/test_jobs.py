@@ -336,6 +336,22 @@ def test_download_job_returns_zip(
     assert any("PROJECT_GUIDE.md" in n or "hello.txt" in n for n in names)
 
 
+def test_job_with_open_pr_false_does_not_crash(
+    job_client: TestClient, fake_chat: FakeChatClient
+) -> None:
+    """open_pr=False with no repo_id is a no-op and should not crash."""
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
+    )
+    res = job_client.post(
+        "/jobs", json={"plan": _plan("p-pr"), "spec": "# Spec", "open_pr": False}
+    )
+    assert res.status_code == 202
+
+
 def test_list_jobs_returns_all(
     job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:
