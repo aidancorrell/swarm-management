@@ -4,16 +4,8 @@ import { useState, useCallback } from "react";
 import type { TaskNode, ValidatedPlanResponse, AgentInfo, CostEstimate } from "@/lib/api";
 import { SpiderGraph, flattenAbilities } from "./SpiderGraph";
 import { AgentSprite } from "./AgentSprite";
-
-const AGENT_COLORS: Record<string, string> = {
-  scaffolder:      "#ffd700",
-  "backend-coder": "#818cf8",
-  "frontend-coder":"#f472b6",
-  tester:          "#34d399",
-  reviewer:        "#fbbf24",
-  architect:       "#60a5fa",
-  planner:         "#22d3ee",
-};
+import { agentColor } from "@/lib/agent-colors";
+import { PROVIDERS, modelsForProvider } from "@/lib/models";
 
 const COMPLEXITY_BADGE: Record<TaskNode["complexity"], { bg: string; color: string; label: string }> = {
   small:  { bg: "#0a2a0a", color: "#66bb6a", label: "EASY" },
@@ -38,7 +30,6 @@ function hasMismatchWarning(task: TaskNode, agent: AgentInfo | undefined): boole
   return false;
 }
 
-const KNOWN_PROVIDERS = ["anthropic", "openai", "google", "ollama"] as const;
 type Mode = "auto" | "manual";
 
 export function PlanView({
@@ -50,6 +41,8 @@ export function PlanView({
   estimate,
   providerOverrides = {},
   onProviderOverrideChange,
+  modelOverrides = {},
+  onModelOverrideChange,
   onPlanChange,
   onExecute,
   executing,
@@ -62,6 +55,8 @@ export function PlanView({
   estimate?: CostEstimate | null;
   providerOverrides?: Record<string, string>;
   onProviderOverrideChange?: (overrides: Record<string, string>) => void;
+  modelOverrides?: Record<string, string>;
+  onModelOverrideChange?: (overrides: Record<string, string>) => void;
   onPlanChange?: (plan: ValidatedPlanResponse) => void;
   onExecute?: () => void;
   executing?: boolean;
@@ -215,45 +210,25 @@ export function PlanView({
         </div>
       </div>
 
-      {/* Execute button + cost */}
-      {onExecute && (
-        <div className="pixel-box-raised p-4 space-y-2">
-          <div className="flex items-center gap-3 flex-wrap">
-            <button
-              type="button"
-              onClick={onExecute}
-              disabled={executing}
-              className="btn-pixel btn-pixel-green"
-            >
-              {executing ? (
-                <span className="flex items-center gap-2">
-                  <span className="cursor-blink">█</span> RUNNING…
-                </span>
-              ) : (
-                "▶▶ EXECUTE PLAN"
-              )}
-            </button>
-            {estimate && !executing && (
-              <div
-                style={{
-                  fontSize: 7,
-                  color: "#ffd700",
-                  padding: "4px 10px",
-                  background: "#1a1400",
-                  border: "1px solid #b8960c",
-                  boxShadow: "2px 2px 0 #070b14",
-                }}
-                title={estimate.note}
-              >
-                ~${estimate.total_cost_usd.toFixed(3)} · {(estimate.total_input_tokens / 1000).toFixed(0)}k↑ {(estimate.total_output_tokens / 1000).toFixed(0)}k↓
-              </div>
-            )}
-          </div>
-          {blockedByUnknown && (
-            <div style={{ fontSize: 7, color: "#ffb300" }}>
-              ⚠ TASKS WITH UNKNOWN AGENTS WILL FAIL; THEIR DEPENDENTS WILL BE SKIPPED.
-            </div>
-          )}
+      {/* Cost summary (visible during plan review) */}
+      {estimate && !executing && (
+        <div
+          className="flex items-center gap-3 flex-wrap"
+          style={{ fontSize: 7, color: "var(--text-dim)" }}
+        >
+          <span style={{ letterSpacing: "0.08em" }}>ESTIMATED COST:</span>
+          <span
+            style={{
+              color: "var(--gold)",
+              padding: "4px 10px",
+              background: "color-mix(in srgb, var(--gold) 10%, transparent)",
+              border: "1px solid var(--gold-dim)",
+              boxShadow: "2px 2px 0 var(--border-lo)",
+            }}
+            title={estimate.note}
+          >
+            ~${estimate.total_cost_usd.toFixed(3)} · {(estimate.total_input_tokens / 1000).toFixed(0)}k↑ {(estimate.total_output_tokens / 1000).toFixed(0)}k↓
+          </span>
         </div>
       )}
 
@@ -270,7 +245,7 @@ export function PlanView({
                 const effectiveAgentId = agentOverrides[t.id] ?? t.agent_id;
                 const assignedAgent = agentById.get(effectiveAgentId);
                 const mismatch = mode === "manual" && t.id in agentOverrides && hasMismatchWarning({ ...t, agent_id: effectiveAgentId }, assignedAgent);
-                const agentColor = AGENT_COLORS[effectiveAgentId] ?? "#6366f1";
+                const taskAgentColor = agentColor(effectiveAgentId);
                 const abilities = assignedAgent ? flattenAbilities(assignedAgent.abilities) : undefined;
                 const complexity = COMPLEXITY_BADGE[t.complexity];
 
@@ -278,16 +253,16 @@ export function PlanView({
                   <div
                     key={t.id}
                     style={{
-                      background: "#0a1525",
-                      border: `2px solid ${unknown ? "#ffb300" : "#1a2a4a"}`,
-                      boxShadow: "2px 2px 0 #070b14",
+                      background: "var(--bg-card)",
+                      border: `2px solid ${unknown ? "var(--amber)" : "var(--border-hi)"}`,
+                      boxShadow: "2px 2px 0 var(--border-lo)",
                     }}
                   >
                     {/* Card title bar */}
                     <div
                       style={{
-                        background: "#070b14",
-                        borderBottom: `1px solid ${unknown ? "#ffb300" : "#1a2a4a"}`,
+                        background: "var(--bg-deep)",
+                        borderBottom: `1px solid ${unknown ? "var(--amber)" : "var(--border-hi)"}`,
                         padding: "6px 10px",
                         display: "flex",
                         alignItems: "center",
@@ -295,7 +270,7 @@ export function PlanView({
                         gap: 8,
                       }}
                     >
-                      <span style={{ fontFamily: "monospace", fontSize: 8, color: "#4a6fa5" }}>{t.id}</span>
+                      <span style={{ fontFamily: "var(--font-mono)", fontSize: 8, color: "var(--text-dim)" }}>{t.id}</span>
                       <span
                         style={{
                           fontSize: 7,
@@ -311,8 +286,8 @@ export function PlanView({
 
                     <div className="p-3 space-y-3">
                       <div>
-                        <div style={{ fontSize: 8, color: "#e2e8f0", marginBottom: 4 }}>{t.title}</div>
-                        <div style={{ fontFamily: "'VT323', monospace", fontSize: 13, color: "#94a3b8", lineHeight: 1.4 }}>
+                        <div style={{ fontSize: 8, color: "var(--text-main)", marginBottom: 4 }}>{t.title}</div>
+                        <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--text-dim)", lineHeight: 1.4 }}>
                           {t.description}
                         </div>
                       </div>
@@ -327,11 +302,11 @@ export function PlanView({
                                 value={effectiveAgentId}
                                 onChange={(e) => handleAgentChange(t.id, e.target.value)}
                                 style={{
-                                  fontFamily: "'Press Start 2P', monospace",
+                                  fontFamily: "var(--font-heading)",
                                   fontSize: 7,
-                                  background: "#070b14",
-                                  color: agentColor,
-                                  border: `1px solid ${agentColor}`,
+                                  background: "var(--bg-deep)",
+                                  color: taskAgentColor,
+                                  border: `1px solid ${taskAgentColor}`,
                                   padding: "3px 6px",
                                   width: "100%",
                                   cursor: "pointer",
@@ -348,38 +323,87 @@ export function PlanView({
                                 value={providerOverrides[effectiveAgentId] ?? ""}
                                 onChange={(e) => {
                                   const v = e.target.value;
-                                  const next = { ...providerOverrides };
-                                  if (v) next[effectiveAgentId] = v; else delete next[effectiveAgentId];
-                                  onProviderOverrideChange?.(next);
+                                  const nextProv = { ...providerOverrides };
+                                  if (v) nextProv[effectiveAgentId] = v; else delete nextProv[effectiveAgentId];
+                                  onProviderOverrideChange?.(nextProv);
+                                  // Reset model override if it doesn't fit the new provider
+                                  const validModels = modelsForProvider(v || assignedAgent?.model.provider || undefined);
+                                  if (
+                                    modelOverrides[effectiveAgentId] &&
+                                    !validModels.includes(modelOverrides[effectiveAgentId])
+                                  ) {
+                                    const nextModel = { ...modelOverrides };
+                                    delete nextModel[effectiveAgentId];
+                                    onModelOverrideChange?.(nextModel);
+                                  }
                                 }}
                                 style={{
-                                  fontFamily: "'Press Start 2P', monospace",
+                                  fontFamily: "var(--font-heading)",
                                   fontSize: 6,
-                                  background: "#070b14",
-                                  color: "#4a6fa5",
-                                  border: "1px solid #1a2a4a",
+                                  background: "var(--bg-deep)",
+                                  color: "var(--text-dim)",
+                                  border: "1px solid var(--border-hi)",
                                   padding: "2px 6px",
                                   width: "100%",
                                   cursor: "pointer",
                                 }}
+                                title="Provider override"
                               >
                                 <option value="">DEFAULT PROVIDER</option>
-                                {KNOWN_PROVIDERS.map((p) => (
+                                {PROVIDERS.map((p) => (
                                   <option key={p} value={p}>{p.toUpperCase()}</option>
                                 ))}
                               </select>
+                              {(() => {
+                                const effectiveProvider =
+                                  providerOverrides[effectiveAgentId] ||
+                                  assignedAgent?.model.provider ||
+                                  "anthropic";
+                                const modelChoices = modelsForProvider(effectiveProvider);
+                                if (modelChoices.length === 0) return null;
+                                return (
+                                  <select
+                                    value={modelOverrides[effectiveAgentId] ?? ""}
+                                    onChange={(e) => {
+                                      const v = e.target.value;
+                                      const next = { ...modelOverrides };
+                                      if (v) next[effectiveAgentId] = v;
+                                      else delete next[effectiveAgentId];
+                                      onModelOverrideChange?.(next);
+                                    }}
+                                    style={{
+                                      fontFamily: "var(--font-heading)",
+                                      fontSize: 6,
+                                      background: "var(--bg-deep)",
+                                      color: "var(--text-dim)",
+                                      border: "1px solid var(--border-hi)",
+                                      padding: "2px 6px",
+                                      width: "100%",
+                                      cursor: "pointer",
+                                    }}
+                                    title="Model override"
+                                  >
+                                    <option value="">
+                                      DEFAULT ({assignedAgent?.model.preferred ?? "—"})
+                                    </option>
+                                    {modelChoices.map((m) => (
+                                      <option key={m} value={m}>{m}</option>
+                                    ))}
+                                  </select>
+                                );
+                              })()}
                               {mismatch && (
-                                <div style={{ fontSize: 7, color: "#ffb300" }}>⚠ ABILITY MISMATCH</div>
+                                <div style={{ fontSize: 7, color: "var(--amber)" }}>⚠ ABILITY MISMATCH</div>
                               )}
                             </div>
                           ) : (
                             <div
                               style={{
                                 fontSize: 7,
-                                color: agentColor,
+                                color: taskAgentColor,
                                 padding: "3px 6px",
-                                background: "#070b14",
-                                border: `1px solid ${unknown ? "#ffb300" : agentColor}44`,
+                                background: "var(--bg-deep)",
+                                border: `1px solid ${unknown ? "var(--amber)" : taskAgentColor}`,
                                 display: "inline-block",
                               }}
                             >
@@ -387,14 +411,14 @@ export function PlanView({
                             </div>
                           )}
                           {t.depends_on.length > 0 && (
-                            <div style={{ fontSize: 7, color: "#4a6fa5", marginTop: 4 }}>
+                            <div style={{ fontSize: 7, color: "var(--text-dim)", marginTop: 4 }}>
                               ← {t.depends_on.join(", ")}
                             </div>
                           )}
                         </div>
                         {/* Mini spidergraph */}
                         {abilities && Object.keys(abilities).length >= 3 && (
-                          <SpiderGraph abilities={abilities} size={70} color={agentColor} />
+                          <SpiderGraph abilities={abilities} size={70} color={taskAgentColor} />
                         )}
                       </div>
 
@@ -416,6 +440,49 @@ export function PlanView({
           </li>
         ))}
       </ol>
+
+      {/* Execute button — at the bottom, where you naturally end up after reviewing */}
+      {onExecute && (
+        <div className="pixel-box-raised p-5 space-y-3" style={{ marginTop: 8 }}>
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={onExecute}
+              disabled={executing}
+              className="btn-pixel btn-pixel-green"
+              style={{ fontSize: "0.85em", padding: "10px 22px" }}
+            >
+              {executing ? (
+                <span className="flex items-center gap-2">
+                  <span className="cursor-blink">█</span> RUNNING…
+                </span>
+              ) : (
+                "▶▶ EXECUTE PLAN"
+              )}
+            </button>
+            {estimate && !executing && (
+              <div
+                style={{
+                  fontSize: 7,
+                  color: "var(--gold)",
+                  padding: "4px 10px",
+                  background: "color-mix(in srgb, var(--gold) 10%, transparent)",
+                  border: "1px solid var(--gold-dim)",
+                  boxShadow: "2px 2px 0 var(--border-lo)",
+                }}
+                title={estimate.note}
+              >
+                ~${estimate.total_cost_usd.toFixed(3)} · {(estimate.total_input_tokens / 1000).toFixed(0)}k↑ {(estimate.total_output_tokens / 1000).toFixed(0)}k↓
+              </div>
+            )}
+          </div>
+          {blockedByUnknown && (
+            <div style={{ fontSize: 7, color: "var(--amber)" }}>
+              ⚠ TASKS WITH UNKNOWN AGENTS WILL FAIL; THEIR DEPENDENTS WILL BE SKIPPED.
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

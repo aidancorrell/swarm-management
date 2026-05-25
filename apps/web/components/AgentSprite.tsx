@@ -30,7 +30,7 @@ export function AgentSprite({ agentId, state = "idle", size = 64 }: SpriteProps)
       width={size}
       height={size}
       viewBox="0 0 16 16"
-      className={animClass}
+      className={`agent-sprite ${animClass}`.trim()}
       style={{ imageRendering: "pixelated", display: "block" }}
       aria-label={agentId}
     >

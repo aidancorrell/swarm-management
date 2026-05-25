@@ -50,6 +50,7 @@ class JobRunRequest(BaseModel):
     plan: Plan
     spec: str
     agent_provider_overrides: dict[str, str] = {}  # agent_id → provider name
+    agent_model_overrides: dict[str, str] = {}  # agent_id → model name
     repo_id: str | None = None
     open_pr: bool = False  # if True, push branch + open PR on job completion
     pr_title: str | None = None  # defaults to plan_id if None
@@ -131,6 +132,7 @@ async def run_job(
         spec=req.spec,
         workspace=workspace,
         agent_provider_overrides=req.agent_provider_overrides or None,
+        agent_model_overrides=req.agent_model_overrides or None,
     )
 
     if req.open_pr and req.repo_id:
@@ -220,6 +222,7 @@ async def start_job(
                 job_id=job_id,
                 on_event=on_event,
                 agent_provider_overrides=req.agent_provider_overrides or None,
+                agent_model_overrides=req.agent_model_overrides or None,
             )
 
             if req.open_pr and req.repo_id:
@@ -257,6 +260,109 @@ async def start_job(
     background_tasks.add_task(run_bg)
 
     return {"job_id": job_id, "plan_id": req.plan.meta.plan_id}
+
+
+# ---------------------------------------------------------------------------
+# Retry a failed task (re-runs the task + any of its skipped dependents)
+# ---------------------------------------------------------------------------
+
+
+class RetryTaskRequest(BaseModel):
+    new_agent_id: str | None = None
+    include_error: bool = True
+    provider_override: str | None = None
+    model_override: str | None = None
+
+
+@router.post("/{job_id}/tasks/{task_id}/retry", status_code=202)
+async def retry_task(
+    job_id: str,
+    task_id: str,
+    req: RetryTaskRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    provider_registry: ProviderRegistry = Depends(get_provider_registry),
+) -> dict:
+    settings = get_settings()
+    registry = request.app.state.agent_registry
+
+    entry = _store_mod.get_entry(job_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+    if entry.plan is None:
+        raise HTTPException(
+            status_code=400, detail="cannot retry: original plan not retained for this job"
+        )
+    if task_id not in entry.job.tasks:
+        raise HTTPException(
+            status_code=404, detail=f"task {task_id!r} not found in job"
+        )
+
+    # Build the same tool registry shape as the original run. We don't know the
+    # original repo_id from the stored job, so we use the default (no code_search).
+    tools = _build_tools(None)
+    runtime = AgentRuntime(client=provider_registry, tools=tools)
+    orchestrator = Orchestrator(
+        runtime=runtime,
+        agents=registry,
+        sandbox_mode=settings.sandbox_mode,
+        sandbox_image=settings.sandbox_image,
+    )
+    workspace = settings.jobs_dir / job_id
+
+    # Build per-task override maps from the request flags.
+    provider_overrides: dict[str, str] = {}
+    model_overrides: dict[str, str] = {}
+    effective_agent_id = req.new_agent_id or entry.job.tasks[task_id].agent_id
+    if req.provider_override:
+        provider_overrides[effective_agent_id] = req.provider_override
+    if req.model_override:
+        model_overrides[effective_agent_id] = req.model_override
+
+    async def run_bg() -> None:
+        async def on_event(snapshot: JobRun) -> None:
+            entry.push(snapshot)
+
+        log.info(
+            "job.retry.start",
+            job_id=job_id,
+            task_id=task_id,
+            new_agent_id=req.new_agent_id,
+            include_error=req.include_error,
+        )
+        try:
+            final = await orchestrator.retry_task(
+                entry.job,
+                entry.plan,
+                task_id,
+                spec=entry.spec,
+                workspace=workspace,
+                on_event=on_event,
+                new_agent_id=req.new_agent_id,
+                include_error=req.include_error,
+                agent_provider_overrides=provider_overrides or None,
+                agent_model_overrides=model_overrides or None,
+            )
+            entry.finish(final)
+            log.info(
+                "job.retry.finish",
+                job_id=job_id,
+                task_id=task_id,
+                status=final.status.value,
+            )
+        except Exception as e:
+            log.exception("job.retry.error", job_id=job_id, task_id=task_id)
+            failed = entry.job.model_copy(
+                update={
+                    "status": JobStatus.FAILED,
+                    "error": f"retry failed: {type(e).__name__}: {e}",
+                    "finished_at": datetime.now(UTC),
+                }
+            )
+            entry.finish(failed)
+
+    background_tasks.add_task(run_bg)
+    return {"job_id": job_id, "task_id": task_id}
 
 
 @router.get("", response_model=list[JobRun])

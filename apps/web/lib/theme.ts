@@ -1,5 +1,6 @@
 export const THEMES = [
   { id: 'arcade',   name: 'Arcade',      icon: '🕹' },
+  { id: 'studio',   name: 'Studio',      icon: '◯' },
   { id: 'washi',    name: 'Washi',       icon: '🎋' },
   { id: 'terminal', name: 'Terminal',    icon: '💻' },
   { id: 'tokyo',    name: 'Tokyo Drift', icon: '🌃' },

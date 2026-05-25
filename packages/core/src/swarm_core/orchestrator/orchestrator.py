@@ -54,6 +54,7 @@ class Orchestrator:
         on_event: EventCallback | None = None,
         max_tokens_per_task: int = 8192,
         agent_provider_overrides: dict[str, str] | None = None,
+        agent_model_overrides: dict[str, str] | None = None,
     ) -> JobRun:
         workspace = workspace.resolve()
         workspace.mkdir(parents=True, exist_ok=True)
@@ -116,6 +117,145 @@ class Orchestrator:
                             max_tokens=max_tokens_per_task,
                             task_by_id=task_by_id,
                             agent_provider_overrides=agent_provider_overrides or {},
+                            agent_model_overrides=agent_model_overrides or {},
+                        )
+                        for t in runnable
+                    ]
+                )
+
+        any_failed = any(
+            t.status in {TaskStatus.FAILED, TaskStatus.SKIPPED}
+            for t in job.tasks.values()
+        )
+        job.status = JobStatus.FAILED if any_failed else JobStatus.COMPLETED
+        job.finished_at = datetime.now(UTC)
+
+        _write_project_guide(job=job, plan=plan, spec=spec, workspace=workspace)
+
+        await _emit(on_event, job)
+        return job
+
+    async def retry_task(
+        self,
+        job: JobRun,
+        plan: Plan,
+        task_id: str,
+        *,
+        spec: str,
+        workspace: Path,
+        on_event: EventCallback | None = None,
+        new_agent_id: str | None = None,
+        include_error: bool = True,
+        max_tokens_per_task: int = 8192,
+        agent_provider_overrides: dict[str, str] | None = None,
+        agent_model_overrides: dict[str, str] | None = None,
+    ) -> JobRun:
+        """Re-run a failed task and any of its dependents that were SKIPPED.
+
+        - If ``new_agent_id`` is given, that agent takes over the failed task
+          (in-memory only — the plan on disk is not mutated).
+        - If ``include_error`` is True (default), the failing task's prior
+          error and output are prepended to its prompt so the agent can
+          address what went wrong.
+        - Tasks unrelated to the failure are not re-run.
+        """
+        workspace = workspace.resolve()
+        workspace.mkdir(parents=True, exist_ok=True)
+
+        task_by_id = {t.id: t for t in plan.dag.tasks}
+        if task_id not in task_by_id:
+            raise ValueError(f"task {task_id!r} not in plan")
+
+        # Swap in the override agent for this retry only.
+        if new_agent_id is not None:
+            task_by_id[task_id] = task_by_id[task_id].model_copy(
+                update={"agent_id": new_agent_id}
+            )
+
+        # Validate the (possibly overridden) agent is known.
+        known = {a.id for a in self._agents.list()}
+        retry_agent_id = task_by_id[task_id].agent_id
+        if retry_agent_id not in known:
+            raise ValueError(f"agent {retry_agent_id!r} is not registered")
+
+        # Capture the failed attempt's context before we reset state.
+        prior_tr = job.tasks[task_id]
+        prior_error = prior_tr.error
+        prior_output = prior_tr.output
+
+        # Identify the set of tasks to re-run: the target + transitive
+        # dependents that are currently FAILED or SKIPPED.
+        affected = {task_id}
+        queue = [task_id]
+        while queue:
+            current = queue.pop(0)
+            for tid, t in task_by_id.items():
+                if (
+                    current in t.depends_on
+                    and tid not in affected
+                    and job.tasks[tid].status
+                    in {TaskStatus.FAILED, TaskStatus.SKIPPED}
+                ):
+                    affected.add(tid)
+                    queue.append(tid)
+
+        # Reset affected task runs to PENDING with the (possibly overridden) agent.
+        for tid in affected:
+            job.tasks[tid] = TaskRun(
+                task_id=tid, agent_id=task_by_id[tid].agent_id
+            )
+
+        # Job is alive again.
+        job.status = JobStatus.RUNNING
+        job.finished_at = None
+        job.error = None
+        await _emit(on_event, job)
+
+        # Walk waves, but only execute affected tasks. Upstream tasks outside
+        # `affected` are already COMPLETED so their dependents may proceed.
+        levels = plan.dag.topological_levels()
+
+        for wave in levels:
+            runnable: list[TaskNode] = []
+            for raw_task in wave:
+                if raw_task.id not in affected:
+                    continue
+                # Use the override map (so the retry agent_id wins if set).
+                t = task_by_id[raw_task.id]
+                tr = job.tasks[t.id]
+
+                upstream_failed = [
+                    d
+                    for d in t.depends_on
+                    if job.tasks[d].status
+                    in {TaskStatus.FAILED, TaskStatus.SKIPPED}
+                ]
+                if upstream_failed:
+                    tr.status = TaskStatus.SKIPPED
+                    tr.error = f"upstream tasks failed: {sorted(upstream_failed)}"
+                    await _emit(on_event, job)
+                    continue
+
+                runnable.append(t)
+
+            if runnable:
+                await asyncio.gather(
+                    *[
+                        self._run_task(
+                            task=t,
+                            job=job,
+                            spec=spec,
+                            workspace=workspace,
+                            on_event=on_event,
+                            max_tokens=max_tokens_per_task,
+                            task_by_id=task_by_id,
+                            agent_provider_overrides=agent_provider_overrides or {},
+                            agent_model_overrides=agent_model_overrides or {},
+                            retry_context=(
+                                (prior_error, prior_output)
+                                if t.id == task_id and include_error
+                                else None
+                            ),
                         )
                         for t in runnable
                     ]
@@ -144,10 +284,17 @@ class Orchestrator:
         max_tokens: int,
         task_by_id: dict[str, TaskNode],
         agent_provider_overrides: dict[str, str] | None = None,
+        agent_model_overrides: dict[str, str] | None = None,
+        retry_context: tuple[str | None, str] | None = None,
     ) -> None:
         tr = job.tasks[task.id]
         tr.status = TaskStatus.RUNNING
         tr.started_at = datetime.now(UTC)
+        # Reset prior-attempt fields so the snapshot doesn't show stale data.
+        tr.error = None
+        tr.output = ""
+        tr.iterations = 0
+        tr.tool_calls = []
         await _emit(on_event, job)
 
         agent = self._agents.get(task.agent_id)
@@ -159,7 +306,9 @@ class Orchestrator:
             encoding="utf-8"
         )
 
-        prompt = _build_task_prompt(task=task, spec=spec, task_by_id=task_by_id)
+        prompt = _build_task_prompt(
+            task=task, spec=spec, task_by_id=task_by_id, retry_context=retry_context,
+        )
         context = ToolContext(
             workspace=workspace,
             agent_id=task.agent_id,
@@ -169,6 +318,7 @@ class Orchestrator:
         )
 
         provider_override = (agent_provider_overrides or {}).get(task.agent_id)
+        model_override = (agent_model_overrides or {}).get(task.agent_id)
 
         async def _on_tool(tool_name: str) -> None:
             tr.current_action = _TOOL_ACTION.get(tool_name, tool_name.replace("_", " "))
@@ -182,6 +332,7 @@ class Orchestrator:
                 context=context,
                 max_tokens=max_tokens,
                 provider_override=provider_override,
+                model_override=model_override,
                 on_tool_call=_on_tool,
             )
             tr.output = result.output
@@ -208,8 +359,13 @@ def _build_task_prompt(
     task: TaskNode,
     spec: str,
     task_by_id: dict[str, TaskNode],
+    retry_context: tuple[str | None, str] | None = None,
 ) -> str:
-    """Per-task user message: spec + task metadata + dependency context."""
+    """Per-task user message: spec + task metadata + dependency context.
+
+    When ``retry_context`` is supplied, the previous attempt's error and
+    output are appended so the agent can address what went wrong.
+    """
     lines: list[str] = [
         "# Specification",
         "",
@@ -246,6 +402,26 @@ def _build_task_prompt(
             "turn with a short summary of what you produced.",
         ]
     )
+    if retry_context is not None:
+        prior_error, prior_output = retry_context
+        truncated_output = (prior_output or "")[:1500]
+        lines.extend(
+            [
+                "",
+                "# Previous attempt failed",
+                "",
+                "Your last attempt at this task ended with the following error:",
+                "",
+                f"```\n{prior_error or '(no error message — likely max_iterations exceeded)'}\n```",
+                "",
+                "Last output from the previous attempt (truncated):",
+                "",
+                f"```\n{truncated_output or '(no output)'}\n```",
+                "",
+                "Please try again, addressing the failure. First read any files the "
+                "previous attempt may have created so you don't redo completed work.",
+            ]
+        )
     return "\n".join(lines)
 
 

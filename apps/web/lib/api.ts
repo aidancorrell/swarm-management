@@ -190,6 +190,7 @@ export async function startJob(
   repoId?: string,
   openPr?: boolean,
   prTitle?: string,
+  agentModelOverrides: Record<string, string> = {},
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
@@ -198,6 +199,7 @@ export async function startJob(
       plan,
       spec,
       agent_provider_overrides: agentProviderOverrides,
+      agent_model_overrides: agentModelOverrides,
       repo_id: repoId ?? null,
       open_pr: openPr ?? false,
       pr_title: prTitle ?? null,
@@ -265,6 +267,39 @@ export async function* streamJobEvents(
 
 export function downloadJobUrl(jobId: string): string {
   return `${API_URL}/jobs/${jobId}/download`;
+}
+
+// ---------------------------------------------------------------------------
+// Task retry
+// ---------------------------------------------------------------------------
+
+export interface RetryTaskOptions {
+  newAgentId?: string;
+  includeError?: boolean;
+  providerOverride?: string;
+  modelOverride?: string;
+}
+
+export async function retryTask(
+  jobId: string,
+  taskId: string,
+  opts: RetryTaskOptions = {},
+): Promise<{ job_id: string; task_id: string }> {
+  const res = await fetch(`${API_URL}/jobs/${jobId}/tasks/${taskId}/retry`, {
+    method: "POST",
+    headers: apiHeaders(),
+    body: JSON.stringify({
+      new_agent_id: opts.newAgentId ?? null,
+      include_error: opts.includeError ?? true,
+      provider_override: opts.providerOverride ?? null,
+      model_override: opts.modelOverride ?? null,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`API ${res.status}: ${detail || res.statusText}`);
+  }
+  return res.json();
 }
 
 export async function listJobs(): Promise<JobRun[]> {

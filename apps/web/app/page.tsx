@@ -10,6 +10,8 @@ import { SettingsPanel } from "@/components/SettingsPanel";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
+import { StepperRail, type RailStep } from "@/components/StepperRail";
+import { SectionShell } from "@/components/SectionShell";
 import {
   PlanValidationError,
   estimateCost,
@@ -17,10 +19,12 @@ import {
   ingestRepo,
   listJobs,
   listRepos,
+  retryTask,
   startJob,
   streamAgentRun,
   streamJobEvents,
   validatePlan,
+  type RetryTaskOptions,
   type AgentInfo,
   type CostEstimate,
   type JobRun,
@@ -29,9 +33,11 @@ import {
 } from "@/lib/api";
 
 type Step = "prompt" | "spec" | "plan" | "execute";
+const STEP_IDS: Step[] = ["prompt", "spec", "plan", "execute"];
 
 export default function Home() {
   const [step, setStep] = useState<Step>("prompt");
+  const [activeSection, setActiveSection] = useState<Step>("prompt");
   const [spec, setSpec] = useState("");
   const [specStreaming, setSpecStreaming] = useState(false);
   const [planRaw, setPlanRaw] = useState("");
@@ -44,6 +50,7 @@ export default function Home() {
   const [estimate, setEstimate] = useState<CostEstimate | null>(null);
   const [history, setHistory] = useState<JobRun[]>([]);
   const [providerOverrides, setProviderOverrides] = useState<Record<string, string>>({});
+  const [modelOverrides, setModelOverrides] = useState<Record<string, string>>({});
   const [repos, setRepos] = useState<RepoInfo[]>([]);
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
   const [ingestingRepo, setIngestingRepo] = useState(false);
@@ -51,6 +58,7 @@ export default function Home() {
   const [showRegistry, setShowRegistry] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const scrolledOnStepRef = useRef<Set<Step>>(new Set());
 
   useEffect(() => {
     fetchAgents().then(setAgents).catch(() => {});
@@ -58,7 +66,127 @@ export default function Home() {
     listRepos().then(setRepos).catch(() => {});
   }, []);
 
+  // IntersectionObserver tracks which section is in view, drives the stepper.
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible) {
+          setActiveSection(visible.target.id as Step);
+        }
+      },
+      { threshold: [0.35, 0.6] },
+    );
+    STEP_IDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // Auto-scroll the user to the next section as state progresses.
+  useEffect(() => {
+    function scrollTo(id: Step) {
+      if (scrolledOnStepRef.current.has(id)) return;
+      scrolledOnStepRef.current.add(id);
+      requestAnimationFrame(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+    if (specStreaming || spec.length > 0) scrollTo("spec");
+  }, [specStreaming, spec]);
+  useEffect(() => {
+    if (planStreaming || plan) {
+      if (!scrolledOnStepRef.current.has("plan")) {
+        scrolledOnStepRef.current.add("plan");
+        requestAnimationFrame(() => {
+          document.getElementById("plan")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
+  }, [planStreaming, plan]);
+  useEffect(() => {
+    if (jobRunning || job) {
+      if (!scrolledOnStepRef.current.has("execute")) {
+        scrolledOnStepRef.current.add("execute");
+        requestAnimationFrame(() => {
+          document.getElementById("execute")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+    }
+  }, [jobRunning, job]);
+
   const selectedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
+
+  // Derived stage state — drives both lock state and stepper rail.
+  const hasSpec = !specStreaming && spec.length > 0;
+  const hasPlan = plan !== null && !planStreaming;
+  const hasJob  = job !== null;
+  const jobDone =
+    job?.status === "completed" ||
+    job?.status === "failed" ||
+    job?.status === "cancelled";
+
+  const railSteps: RailStep[] = [
+    {
+      id: "prompt",
+      num: 1,
+      label: "Prompt",
+      ready: true,
+      active: activeSection === "prompt",
+      state: spec.length > 0 ? "done" : specStreaming ? "in-progress" : "pending",
+    },
+    {
+      id: "spec",
+      num: 2,
+      label: "Spec",
+      ready: spec.length > 0 || specStreaming,
+      active: activeSection === "spec",
+      state: hasPlan
+        ? "done"
+        : planStreaming
+          ? "in-progress"
+          : specStreaming
+            ? "in-progress"
+            : hasSpec
+              ? "done"
+              : "pending",
+    },
+    {
+      id: "plan",
+      num: 3,
+      label: "Plan",
+      ready: hasPlan || planStreaming,
+      active: activeSection === "plan",
+      state: hasJob
+        ? "done"
+        : planStreaming
+          ? "in-progress"
+          : hasPlan
+            ? "done"
+            : "pending",
+    },
+    {
+      id: "execute",
+      num: 4,
+      label: "Execute",
+      ready: hasJob || jobRunning,
+      active: activeSection === "execute",
+      state: jobDone
+        ? job?.status === "failed"
+          ? "failed"
+          : "done"
+        : jobRunning
+          ? "in-progress"
+          : "pending",
+    },
+  ];
+
+  function jumpToSection(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   function reset() {
     abortRef.current?.abort();
@@ -74,7 +202,10 @@ export default function Home() {
     setError(null);
     setEstimate(null);
     setProviderOverrides({});
+    setModelOverrides({});
     setOpenPr(false);
+    scrolledOnStepRef.current.clear();
+    document.getElementById("prompt")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function handleIngest(path: string) {
@@ -109,6 +240,7 @@ export default function Home() {
     setSpec("");
     setSpecStreaming(true);
     setStep("spec");
+    scrolledOnStepRef.current.delete("spec"); // re-allow auto-scroll for a new spec
 
     const effectivePrompt = selectedRepoId
       ? `[REPO CONTEXT: repo_id=${selectedRepoId} — ingested codebase with ${selectedRepo?.symbol_count ?? 0} symbols]\n\n${prompt}`
@@ -134,6 +266,7 @@ export default function Home() {
     setPlan(null);
     setPlanStreaming(true);
     setStep("plan");
+    scrolledOnStepRef.current.delete("plan");
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -172,18 +305,58 @@ export default function Home() {
     }
   }
 
+  async function handleTaskRetry(taskId: string, opts: RetryTaskOptions) {
+    if (!job) return;
+    setError(null);
+    setJobRunning(true);
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      await retryTask(job.job_id, taskId, opts);
+      // Re-open SSE — the orchestrator will push fresh JobRun snapshots.
+      for await (const snapshot of streamJobEvents(job.job_id, { signal: controller.signal })) {
+        setJob(snapshot);
+        if (
+          snapshot.status === "completed" ||
+          snapshot.status === "failed" ||
+          snapshot.status === "cancelled"
+        ) {
+          listJobs().then(setHistory).catch(() => {});
+          break;
+        }
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") setError((err as Error).message);
+    } finally {
+      setJobRunning(false);
+      abortRef.current = null;
+    }
+  }
+
   async function executePlan() {
     if (!plan) return;
     setError(null);
     setJob(null);
     setJobRunning(true);
     setStep("execute");
+    scrolledOnStepRef.current.delete("execute");
 
     const controller = new AbortController();
     abortRef.current = controller;
 
     try {
-      const { job_id } = await startJob(plan.plan, spec, providerOverrides, selectedRepoId ?? undefined, openPr);
+      const { job_id } = await startJob(
+        plan.plan,
+        spec,
+        providerOverrides,
+        selectedRepoId ?? undefined,
+        openPr,
+        undefined,
+        modelOverrides,
+      );
 
       for await (const snapshot of streamJobEvents(job_id, { signal: controller.signal })) {
         setJob(snapshot);
@@ -200,77 +373,177 @@ export default function Home() {
     }
   }
 
+  // ── Section status pills shown in section headers ──
+  const promptStatus = specStreaming
+    ? { label: "GENERATING", tone: "info" as const }
+    : spec.length > 0
+      ? { label: "DONE", tone: "success" as const }
+      : undefined;
+  const specStatus = specStreaming
+    ? { label: "STREAMING", tone: "info" as const }
+    : planStreaming
+      ? { label: "PLANNING", tone: "info" as const }
+      : hasPlan
+        ? { label: "APPROVED", tone: "success" as const }
+        : hasSpec
+          ? { label: "READY", tone: "info" as const }
+          : undefined;
+  const planStatus = planStreaming
+    ? { label: "STREAMING", tone: "info" as const }
+    : jobRunning
+      ? { label: "EXECUTING", tone: "info" as const }
+      : hasJob
+        ? { label: "APPROVED", tone: "success" as const }
+        : hasPlan
+          ? { label: "READY", tone: "info" as const }
+          : undefined;
+  const execStatus = jobRunning
+    ? { label: "RUNNING", tone: "info" as const }
+    : job?.status === "completed"
+      ? { label: "COMPLETED", tone: "success" as const }
+      : job?.status === "failed"
+        ? { label: "FAILED", tone: "danger" as const }
+        : hasPlan
+          ? { label: "READY", tone: "info" as const }
+          : undefined;
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4">
-      {/* ── Title bar ── */}
-      <header>
-        <div
-          className="pixel-box overflow-hidden"
-          style={{ marginBottom: 0 }}
-        >
-          {/* GBA-style title chrome */}
-          <div
+    <>
+      {/* Top bar (sticky, always visible) */}
+      <div
+        className="sticky top-0 z-50"
+        style={{
+          background: "color-mix(in srgb, var(--bg-deep) 90%, transparent)",
+          borderBottom: "1px solid var(--border-hi)",
+          backdropFilter: "blur(8px)",
+        }}
+      >
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-4 py-3">
+          <button
+            onClick={() => jumpToSection("prompt")}
             style={{
-              background: "linear-gradient(180deg, #1a4a8a 0%, #0f3460 60%, #070b14 100%)",
-              padding: "16px 20px 12px",
-              borderBottom: "2px solid #070b14",
+              fontFamily: "var(--font-heading)",
+              fontSize: "1em",
+              letterSpacing: "0.15em",
+              color: "var(--gold)",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+              padding: 0,
             }}
+            className="text-glow-gold"
+            title="Back to top"
           >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div
-                  style={{
-                    fontFamily: "'Press Start 2P', monospace",
-                    fontSize: 18,
-                    letterSpacing: "0.12em",
-                    lineHeight: 1.3,
-                  }}
-                  className="text-glow-gold"
-                >
-                  ★ SWARM
-                </div>
-                <div style={{ fontFamily: "'VT323', monospace", fontSize: 14, color: "#4fc3f7", marginTop: 6, letterSpacing: "0.08em" }}>
-                  PROMPT → ARCHITECT → PLANNER → EXECUTE
-                </div>
+            ★ SWARM
+          </button>
+          <div className="flex items-center gap-3">
+            {step !== "prompt" && (
+              <button
+                type="button"
+                onClick={reset}
+                className="btn-pixel btn-pixel-secondary"
+                style={{ fontSize: "0.65em" }}
+                title="Start a new mission"
+              >
+                ← NEW MISSION
+              </button>
+            )}
+            <SettingsPanel />
+          </div>
+        </div>
+      </div>
+
+      {/* Sticky vertical stepper rail (desktop) */}
+      <StepperRail steps={railSteps} onJump={jumpToSection} />
+
+      {/* Main sections */}
+      <main className="relative">
+        {/* ── Stage 1: Prompt ── */}
+        <SectionShell
+          id="prompt"
+          num={1}
+          title="Describe Your Mission"
+          subtitle="Tell the architect what you want to build. Be specific about behavior; vague prompts produce vague specs."
+          unlocked={true}
+          status={promptStatus}
+        >
+          <PromptForm disabled={specStreaming} onSubmit={runArchitect} />
+
+          <div className="mt-2">
+            <RepoSelector
+              repos={repos}
+              selectedRepoId={selectedRepoId}
+              onSelect={setSelectedRepoId}
+              onIngest={handleIngest}
+              ingesting={ingestingRepo}
+            />
+          </div>
+
+          {history.length > 0 && step === "prompt" && <JobHistory jobs={history} />}
+
+          <div className="pixel-box overflow-hidden">
+            <button
+              onClick={() => setShowRegistry((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3"
+              style={{
+                fontFamily: "var(--font-heading)",
+                fontSize: "0.7em",
+                color: "var(--text-gold)",
+                letterSpacing: "0.08em",
+                background: "transparent",
+                border: "none",
+                cursor: "pointer",
+              }}
+            >
+              <span>▶ COMMUNITY AGENTS</span>
+              <span style={{ color: "var(--text-dim)" }}>{showRegistry ? "▲" : "▼"}</span>
+            </button>
+            {showRegistry && (
+              <div style={{ borderTop: "1px solid var(--border-hi)", padding: "12px 16px" }}>
+                <RegistryBrowser installedAgents={agents} />
               </div>
-              <SettingsPanel />
-            </div>
+            )}
           </div>
-          {/* Stepper */}
-          <div style={{ padding: "8px 16px", background: "#0a1525", borderTop: "1px solid #1a2a4a" }}>
-            <Stepper current={step} />
-          </div>
-        </div>
+        </SectionShell>
 
-        {/* Repo selector */}
-        <div className="mt-3">
-          <RepoSelector
-            repos={repos}
-            selectedRepoId={selectedRepoId}
-            onSelect={setSelectedRepoId}
-            onIngest={handleIngest}
-            ingesting={ingestingRepo}
+        {/* ── Stage 2: Spec ── */}
+        <SectionShell
+          id="spec"
+          num={2}
+          title="Review the Technical Spec"
+          subtitle="The architect drafts a detailed spec from your prompt. Edit it if needed, then approve to generate the plan."
+          unlocked={spec.length > 0 || specStreaming}
+          lockedReason="Submit a prompt to generate a spec."
+          status={specStatus}
+        >
+          <SpecEditor
+            value={spec}
+            onChange={setSpec}
+            busy={planStreaming || jobRunning}
+            streaming={specStreaming}
+            onApprove={runPlanner}
+            onReset={reset}
           />
-        </div>
-      </header>
+          {error && step === "spec" && (
+            <div
+              className="pixel-box"
+              style={{ borderColor: "var(--red-bright)", padding: 12, fontSize: "0.85em", color: "var(--red-bright)" }}
+            >
+              ⚠ {error}
+            </div>
+          )}
+        </SectionShell>
 
-      {step === "prompt" && (
-        <PromptForm disabled={specStreaming} onSubmit={runArchitect} />
-      )}
-
-      {(step === "spec" || step === "plan" || step === "execute") && (
-        <SpecEditor
-          value={spec}
-          onChange={setSpec}
-          busy={planStreaming || jobRunning}
-          streaming={specStreaming}
-          onApprove={runPlanner}
-          onReset={reset}
-        />
-      )}
-
-      {(step === "plan" || step === "execute") && (
-        <>
+        {/* ── Stage 3: Plan ── */}
+        <SectionShell
+          id="plan"
+          num={3}
+          title="Inspect the DAG & Assign Agents"
+          subtitle="Each task is assigned to an agent based on its abilities. Switch to manual mode to reassign, then execute."
+          unlocked={hasPlan || planStreaming}
+          lockedReason="Approve the spec to generate a task plan."
+          status={planStatus}
+        >
           <PlanView
             streaming={planStreaming}
             raw={planRaw}
@@ -280,69 +553,48 @@ export default function Home() {
             estimate={estimate}
             providerOverrides={providerOverrides}
             onProviderOverrideChange={setProviderOverrides}
+            modelOverrides={modelOverrides}
+            onModelOverrideChange={setModelOverrides}
             onPlanChange={setPlan}
-            onExecute={step === "plan" && plan ? executePlan : undefined}
+            onExecute={hasPlan ? executePlan : undefined}
             executing={jobRunning}
           />
           {plan && selectedRepo?.url && (
             <label
-              className="flex items-center gap-2 pixel-box-raised p-3"
-              style={{ fontSize: 8, color: "#94a3b8", cursor: "pointer" }}
+              className="pixel-box-raised p-3 flex items-center gap-2"
+              style={{ fontSize: "0.75em", color: "var(--text-dim)", cursor: "pointer" }}
             >
               <input
                 type="checkbox"
                 checked={openPr}
                 onChange={(e) => setOpenPr(e.target.checked)}
-                style={{ accentColor: "#4fc3f7", width: 14, height: 14 }}
+                style={{ accentColor: "var(--blue-bright)", width: 14, height: 14 }}
               />
               OPEN GITHUB PR ON COMPLETION
             </label>
           )}
-        </>
-      )}
+        </SectionShell>
 
-      {step === "execute" && (
-        <JobView job={job} running={jobRunning} error={error} agents={agents} />
-      )}
-
-      {error && step === "spec" && (
-        <div
-          className="pixel-box"
-          style={{ borderColor: "#ef5350", fontSize: 8, color: "#ef5350", padding: 12 }}
+        {/* ── Stage 4: Execute ── */}
+        <SectionShell
+          id="execute"
+          num={4}
+          title="Watch the Swarm Build"
+          subtitle="Agents execute the plan in waves. Their character status shows what each one is doing in real time."
+          unlocked={hasJob || jobRunning}
+          lockedReason="Execute the plan to launch the swarm."
+          status={execStatus}
         >
-          ⚠ {error}
-        </div>
-      )}
-
-      {step === "prompt" && history.length > 0 && (
-        <JobHistory jobs={history} />
-      )}
-
-      {step === "prompt" && (
-        <div className="pixel-box overflow-hidden">
-          <button
-            onClick={() => setShowRegistry((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-3 transition-colors"
-            style={{
-              fontSize: 8,
-              color: "#ffd700",
-              letterSpacing: "0.08em",
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-            }}
-          >
-            <span>▶ COMMUNITY AGENTS</span>
-            <span style={{ color: "#4a6fa5" }}>{showRegistry ? "▲" : "▼"}</span>
-          </button>
-          {showRegistry && (
-            <div style={{ borderTop: "1px solid #1a2a4a", padding: "12px 16px" }}>
-              <RegistryBrowser installedAgents={agents} />
-            </div>
-          )}
-        </div>
-      )}
-    </main>
+          <JobView
+            job={job}
+            running={jobRunning}
+            error={error}
+            agents={agents}
+            onTaskRetry={handleTaskRetry}
+          />
+        </SectionShell>
+      </main>
+    </>
   );
 }
 
@@ -365,19 +617,19 @@ function JobHistory({ jobs }: { jobs: JobRun[] }) {
                 key={j.job_id}
                 className="flex items-center justify-between gap-3 p-2"
                 style={{
-                  background: "#070b14",
-                  border: "1px solid #1a2a4a",
-                  fontSize: 7,
+                  background: "var(--bg-deep)",
+                  border: "1px solid var(--border-hi)",
+                  fontSize: "0.7em",
                 }}
               >
                 <div className="flex items-center gap-3">
-                  <span className={cn(statusClass)} style={{ fontSize: 7, padding: "1px 6px" }}>
+                  <span className={cn(statusClass, "badge")} style={{ fontSize: "0.85em", padding: "1px 6px" }}>
                     {j.status.toUpperCase()}
                   </span>
-                  <span style={{ fontFamily: "monospace", color: "#4a6fa5" }}>{j.job_id}</span>
-                  <span style={{ color: "#4a6fa5" }}>{done}/{total}</span>
+                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>{j.job_id}</span>
+                  <span style={{ color: "var(--text-dim)" }}>{done}/{total}</span>
                 </div>
-                <span style={{ color: "#2a4060" }}>
+                <span style={{ color: "var(--text-dim)", opacity: 0.7 }}>
                   {new Date(j.started_at).toLocaleString()}
                 </span>
               </li>
@@ -385,35 +637,6 @@ function JobHistory({ jobs }: { jobs: JobRun[] }) {
           })}
         </ul>
       </div>
-    </div>
-  );
-}
-
-function Stepper({ current }: { current: Step }) {
-  const steps: { id: Step; label: string }[] = [
-    { id: "prompt",  label: "1.PROMPT"  },
-    { id: "spec",    label: "2.SPEC"    },
-    { id: "plan",    label: "3.PLAN"    },
-    { id: "execute", label: "4.EXECUTE" },
-  ];
-  const order: Step[] = ["prompt", "spec", "plan", "execute"];
-  const currentIdx = order.indexOf(current);
-
-  return (
-    <div className="pixel-stepper">
-      {steps.map((s, i) => {
-        const idx = order.indexOf(s.id);
-        const isDone = idx < currentIdx;
-        const isActive = idx === currentIdx;
-        return (
-          <div
-            key={s.id}
-            className={cn("pixel-step", isActive && "active", isDone && "done")}
-          >
-            {isDone ? "✓" : ""}{s.label}
-          </div>
-        );
-      })}
     </div>
   );
 }

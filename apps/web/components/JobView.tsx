@@ -1,20 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { downloadJobUrl } from "@/lib/api";
-import type { AgentInfo, JobRun, TaskRun, TaskStatus } from "@/lib/api";
+import type { AgentInfo, JobRun, RetryTaskOptions, TaskRun, TaskStatus } from "@/lib/api";
 import { SpiderGraph, flattenAbilities } from "./SpiderGraph";
 import { AgentSprite, type SpriteState } from "./AgentSprite";
-
-const AGENT_COLORS: Record<string, string> = {
-  scaffolder:      "#ffd700",
-  "backend-coder": "#818cf8",
-  "frontend-coder":"#f472b6",
-  tester:          "#34d399",
-  reviewer:        "#fbbf24",
-  architect:       "#60a5fa",
-  planner:         "#22d3ee",
-};
+import { agentColor, agentColorMix } from "@/lib/agent-colors";
 
 const AGENT_ABILITIES: Record<string, Record<string, number>> = {
   scaffolder:      { python:80, typescript:80, go:70, rust:70, build_config:90, api_design:60, scaffolding:95, implementation:30 },
@@ -37,11 +29,13 @@ export function JobView({
   running,
   error,
   agents = [],
+  onTaskRetry,
 }: {
   job: JobRun | null;
   running: boolean;
   error: string | null;
   agents?: AgentInfo[];
+  onTaskRetry?: (taskId: string, opts: RetryTaskOptions) => Promise<void>;
 }) {
   if (running && !job) {
     return (
@@ -142,7 +136,7 @@ export function JobView({
                 const abilities = liveAgent
                   ? flattenAbilities(liveAgent.abilities)
                   : AGENT_ABILITIES[agentId];
-                const color = AGENT_COLORS[agentId] ?? "#6366f1";
+                const color = agentColor(agentId);
                 const agentTasks = taskList.filter((t) => t.agent_id === agentId);
                 const runningTask = agentTasks.find((t) => t.status === "running");
                 const anyRunning = !!runningTask;
@@ -176,7 +170,13 @@ export function JobView({
         <div className="p-4">
           <ul className="space-y-3">
             {taskList.map((t) => (
-              <TaskCard key={t.task_id} task={t} />
+              <TaskCard
+                key={t.task_id}
+                task={t}
+                agents={agents}
+                onRetry={onTaskRetry}
+                jobRunning={running}
+              />
             ))}
           </ul>
         </div>
@@ -210,9 +210,11 @@ function AgentCard({
     <div
       className="flex flex-col items-center gap-2 p-3"
       style={{
-        background: "#0a1525",
-        border: `2px solid ${isActive ? color : "#1a2a4a"}`,
-        boxShadow: isActive ? `0 0 12px ${color}44, 2px 2px 0 #070b14` : "2px 2px 0 #070b14",
+        background: "var(--bg-card)",
+        border: `2px solid ${isActive ? color : "var(--border-hi)"}`,
+        boxShadow: isActive
+          ? `0 0 12px ${agentColorMix(agentId, 27)}, 2px 2px 0 var(--border-lo)`
+          : "2px 2px 0 var(--border-lo)",
         transition: "border-color 0.3s, box-shadow 0.3s",
         minWidth: 96,
       }}
@@ -257,24 +259,56 @@ const STATUS_BADGE: Record<TaskStatus, string> = {
   skipped:   "badge-skipped",
 };
 
-function TaskCard({ task }: { task: TaskRun }) {
-  const color = AGENT_COLORS[task.agent_id] ?? "#6366f1";
+function TaskCard({
+  task,
+  agents,
+  onRetry,
+  jobRunning,
+}: {
+  task: TaskRun;
+  agents: AgentInfo[];
+  onRetry?: (taskId: string, opts: RetryTaskOptions) => Promise<void>;
+  jobRunning: boolean;
+}) {
+  const color = agentColor(task.agent_id);
+  const isRetryable =
+    !!onRetry &&
+    !jobRunning &&
+    (task.status === "failed" || task.status === "skipped");
+  const [showRetry, setShowRetry] = useState(false);
+  const [swapAgent, setSwapAgent] = useState("");
+  const [includeError, setIncludeError] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+
+  async function handleRetryClick() {
+    if (!onRetry) return;
+    setRetrying(true);
+    try {
+      await onRetry(task.task_id, {
+        newAgentId: swapAgent || undefined,
+        includeError,
+      });
+      setShowRetry(false);
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
     <li
       className="p-3 space-y-2"
       style={{
-        background: "#0a1525",
-        border: `1px solid ${task.status === "running" ? "#4fc3f7" : "#1a2a4a"}`,
-        boxShadow: "2px 2px 0 #070b14",
+        background: "var(--bg-card)",
+        border: `1px solid ${task.status === "running" ? "var(--blue-bright)" : "var(--border-hi)"}`,
+        boxShadow: "2px 2px 0 var(--border-lo)",
       }}
     >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2">
           <AgentSprite agentId={task.agent_id} state={taskStateToSprite(task.status)} size={24} />
           <div>
-            <div style={{ fontSize: 8, color, fontFamily: "monospace" }}>{task.task_id}</div>
-            <div style={{ fontSize: 7, color: "#4a6fa5" }}>{task.agent_id}</div>
+            <div style={{ fontSize: 8, color, fontFamily: "var(--font-mono)" }}>{task.task_id}</div>
+            <div style={{ fontSize: 7, color: "var(--text-dim)" }}>{task.agent_id}</div>
           </div>
         </div>
         <span
@@ -288,24 +322,124 @@ function TaskCard({ task }: { task: TaskRun }) {
       </div>
 
       {task.error && (
-        <div style={{ fontSize: 8, color: "#ef5350", fontFamily: "monospace" }}>
+        <div style={{ fontSize: 8, color: "var(--red-bright)", fontFamily: "var(--font-mono)" }}>
           ⚠ {task.error}
+        </div>
+      )}
+
+      {/* Retry controls for failed / skipped tasks */}
+      {isRetryable && (
+        <div className="space-y-2">
+          {!showRetry ? (
+            <button
+              type="button"
+              onClick={() => setShowRetry(true)}
+              className="btn-pixel"
+              style={{ fontSize: 7, padding: "4px 10px" }}
+            >
+              ↻ RETRY
+            </button>
+          ) : (
+            <div
+              className="space-y-2 p-3"
+              style={{
+                background: "var(--bg-deep)",
+                border: "1px solid var(--border-hi)",
+                fontSize: 8,
+              }}
+            >
+              <div style={{ color: "var(--text-gold)", fontSize: 7, letterSpacing: "0.1em" }}>
+                ▸ RETRY OPTIONS
+              </div>
+
+              {/* Swap agent */}
+              <div className="flex items-center gap-2">
+                <label style={{ fontSize: 7, color: "var(--text-dim)", minWidth: 80 }}>
+                  SWAP AGENT:
+                </label>
+                <select
+                  value={swapAgent}
+                  onChange={(e) => setSwapAgent(e.target.value)}
+                  style={{
+                    fontFamily: "var(--font-heading)",
+                    fontSize: 7,
+                    background: "var(--bg-panel)",
+                    color: swapAgent ? agentColor(swapAgent) : "var(--text-dim)",
+                    border: `1px solid ${swapAgent ? agentColor(swapAgent) : "var(--border-hi)"}`,
+                    padding: "3px 6px",
+                    flex: 1,
+                    cursor: "pointer",
+                  }}
+                >
+                  <option value="">(keep {task.agent_id})</option>
+                  {agents
+                    .filter((a) => a.id !== task.agent_id)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.id}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {/* Include error toggle */}
+              <label
+                className="flex items-center gap-2"
+                style={{ fontSize: 7, color: "var(--text-dim)", cursor: "pointer" }}
+              >
+                <input
+                  type="checkbox"
+                  checked={includeError}
+                  onChange={(e) => setIncludeError(e.target.checked)}
+                  style={{ accentColor: "var(--gold)", width: 14, height: 14 }}
+                />
+                INCLUDE ERROR CONTEXT IN PROMPT
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRetryClick}
+                  disabled={retrying}
+                  className="btn-pixel btn-pixel-green"
+                  style={{ fontSize: 7, padding: "5px 12px" }}
+                >
+                  {retrying ? (
+                    <span className="flex items-center gap-1">
+                      <span className="cursor-blink">█</span> RETRYING…
+                    </span>
+                  ) : (
+                    "↻ RUN RETRY"
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRetry(false)}
+                  disabled={retrying}
+                  className="btn-pixel btn-pixel-secondary"
+                  style={{ fontSize: 7, padding: "5px 10px" }}
+                >
+                  CANCEL
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
       {task.tool_calls.length > 0 && (
         <details style={{ fontSize: 8 }}>
-          <summary style={{ cursor: "pointer", color: "#4a6fa5", letterSpacing: "0.06em" }}>
+          <summary style={{ cursor: "pointer", color: "var(--text-dim)", letterSpacing: "0.06em" }}>
             ▶ {task.tool_calls.length} TOOL CALLS · {task.iterations} TURNS
           </summary>
           <ul className="mt-2 space-y-1 pl-3">
             {task.tool_calls.map((tc, i) => (
-              <li key={i} style={{ fontFamily: "monospace", fontSize: 8, color: "#94a3b8" }}>
-                <span style={{ color: "#4fc3f7" }}>{tc.name}</span>
+              <li key={i} style={{ fontFamily: "var(--font-mono)", fontSize: 8, color: "var(--text-dim)" }}>
+                <span style={{ color: "var(--blue-bright)" }}>{tc.name}</span>
                 {tc.error ? (
-                  <span style={{ color: "#ef5350" }}> ⚠ {tc.error}</span>
+                  <span style={{ color: "var(--red-bright)" }}> ⚠ {tc.error}</span>
                 ) : (
-                  <span style={{ color: "#4a6fa5" }}> {tc.duration_ms}ms</span>
+                  <span style={{ color: "var(--text-dim)" }}> {tc.duration_ms}ms</span>
                 )}
               </li>
             ))}
@@ -315,17 +449,17 @@ function TaskCard({ task }: { task: TaskRun }) {
 
       {task.output && (
         <details style={{ fontSize: 8 }}>
-          <summary style={{ cursor: "pointer", color: "#4a6fa5", letterSpacing: "0.06em" }}>
+          <summary style={{ cursor: "pointer", color: "var(--text-dim)", letterSpacing: "0.06em" }}>
             ▶ AGENT OUTPUT
           </summary>
           <pre
             className="mt-2 whitespace-pre-wrap break-words p-2"
             style={{
-              fontFamily: "'VT323', monospace",
+              fontFamily: "var(--font-mono)",
               fontSize: 14,
-              color: "#94a3b8",
-              background: "#070b14",
-              border: "1px solid #1a2a4a",
+              color: "var(--text-dim)",
+              background: "var(--bg-deep)",
+              border: "1px solid var(--border-hi)",
               lineHeight: 1.4,
             }}
           >

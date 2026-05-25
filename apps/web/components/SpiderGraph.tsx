@@ -93,7 +93,7 @@ export function SpiderGraph({
             selected
               ? `2px solid ${color}`
               : hovered && isInteractive
-                ? `2px solid ${color}88`
+                ? `2px solid color-mix(in srgb, ${color} 50%, transparent)`
                 : "none",
           outlineOffset: "2px",
           transition: "outline 0.15s",
@@ -148,9 +148,8 @@ export function SpiderGraph({
         {/* Score fill */}
         <polygon
           points={scorePolygon}
-          fill={color}
+          style={{ fill: color, stroke: color }}
           fillOpacity={0.18}
-          stroke={color}
           strokeWidth={1.5}
           strokeLinejoin="round"
         />
@@ -159,7 +158,7 @@ export function SpiderGraph({
         {entries.map(([, score], i) => {
           const [x, y] = polarToXY((score / 100) * r, i);
           return (
-            <circle key={i} cx={x} cy={y} r={2.5} fill={color} />
+            <circle key={i} cx={x} cy={y} r={2.5} style={{ fill: color }} />
           );
         })}
       </svg>

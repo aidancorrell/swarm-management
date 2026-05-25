@@ -71,6 +71,7 @@ class AgentRuntime:
         context: ToolContext,
         max_tokens: int = 8192,
         provider_override: str | None = None,
+        model_override: str | None = None,
         on_tool_call: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         chat_client = self._get_chat_client(agent, provider_override)
@@ -78,10 +79,11 @@ class AgentRuntime:
 
         messages: list[dict[str, Any]] = [{"role": "user", "content": prompt}]
         records: list[ToolCallRecord] = []
+        model = model_override or agent.model.preferred
 
         for i in range(agent.max_iterations):
             response: ChatResponse = await chat_client.create(
-                model=agent.model.preferred,
+                model=model,
                 system=system_prompt,
                 messages=copy.deepcopy(messages),
                 tools=schemas,
