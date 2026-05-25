@@ -161,7 +161,7 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ---
 
-## Phase 0 — Foundation (~2 weeks)
+## Phase 0 — Foundation ✅ COMPLETE
 
 **Goal:** Working dev environment, one end-to-end LLM roundtrip from web UI.
 
@@ -187,7 +187,7 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ---
 
-## Phase 1 — Greenfield vertical slice (~4 weeks)
+## Phase 1 — Greenfield vertical slice ✅ COMPLETE
 
 **Goal:** Full happy path. Prompt → spec → plan → execute → repo back.
 
@@ -212,7 +212,7 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ---
 
-## Phase 2 — Differentiators (~6 weeks)
+## Phase 2 — Differentiators ✅ COMPLETE
 
 **Goal:** The spidergraph becomes interactive. Multi-provider support. This is where it stops feeling like a clone.
 
@@ -234,7 +234,7 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ---
 
-## Phase 3 — Existing codebases (~8 weeks)
+## Phase 3 — Existing codebases ✅ COMPLETE
 
 **Goal:** Ingest a real repo and add features to it.
 
@@ -255,7 +255,7 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ---
 
-## Phase 4 — Community moat
+## Phase 4 — Community moat ✅ COMPLETE (P4.E VS Code extension deferred)
 
 **Goal:** Anyone can define and publish their own agents. This is the killer OSS feature.
 
