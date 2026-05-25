@@ -32,7 +32,7 @@ model:
     - claude-opus-4-7
   temperature: 0.2
 
-max_iterations: 6
+max_iterations: 15
 context_window_target: 60000
 cost_tier: standard
 

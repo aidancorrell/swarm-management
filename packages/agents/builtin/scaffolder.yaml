@@ -33,8 +33,7 @@ model:
   # Low temperature — scaffolding is mechanical.
   temperature: 0.1
 
-# Two iterations: one to list, one to write the batch.
-max_iterations: 4
+max_iterations: 15
 context_window_target: 30000
 cost_tier: standard
 
