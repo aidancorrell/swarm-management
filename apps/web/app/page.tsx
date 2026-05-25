@@ -75,7 +75,6 @@ export default function Home() {
     setEstimate(null);
     setProviderOverrides({});
     setOpenPr(false);
-    // Do NOT reset selectedRepoId — user likely wants to keep their selection.
   }
 
   async function handleIngest(path: string) {
@@ -87,7 +86,6 @@ export default function Home() {
         const without = prev.filter((r) => r.id !== newRepo.id);
         return [...without, newRepo];
       });
-      // Poll every 2 s until status is ready or failed.
       pollRef.current = setInterval(async () => {
         try {
           const updated = await listRepos();
@@ -98,9 +96,7 @@ export default function Home() {
             pollRef.current = null;
             setIngestingRepo(false);
           }
-        } catch {
-          // ignore transient fetch errors during polling
-        }
+        } catch { /* ignore */ }
       }, 2000);
     } catch (err) {
       setError((err as Error).message);
@@ -114,7 +110,6 @@ export default function Home() {
     setSpecStreaming(true);
     setStep("spec");
 
-    const selectedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
     const effectivePrompt = selectedRepoId
       ? `[REPO CONTEXT: repo_id=${selectedRepoId} — ingested codebase with ${selectedRepo?.symbol_count ?? 0} symbols]\n\n${prompt}`
       : prompt;
@@ -122,15 +117,11 @@ export default function Home() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      for await (const chunk of streamAgentRun("architect", effectivePrompt, {
-        signal: controller.signal,
-      })) {
+      for await (const chunk of streamAgentRun("architect", effectivePrompt, { signal: controller.signal })) {
         setSpec((prev) => prev + chunk);
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setError((err as Error).message);
-      }
+      if ((err as Error).name !== "AbortError") setError((err as Error).message);
     } finally {
       setSpecStreaming(false);
       abortRef.current = null;
@@ -148,16 +139,12 @@ export default function Home() {
     abortRef.current = controller;
     let buffer = "";
     try {
-      for await (const chunk of streamAgentRun("planner", spec, {
-        signal: controller.signal,
-      })) {
+      for await (const chunk of streamAgentRun("planner", spec, { signal: controller.signal })) {
         buffer += chunk;
         setPlanRaw(buffer);
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setError((err as Error).message);
-      }
+      if ((err as Error).name !== "AbortError") setError((err as Error).message);
       setPlanStreaming(false);
       abortRef.current = null;
       return;
@@ -169,24 +156,16 @@ export default function Home() {
     try {
       parsed = JSON.parse(buffer);
     } catch {
-      setError(
-        "Planner did not return valid JSON. Check the raw output below and re-run.",
-      );
+      setError("Planner did not return valid JSON. Check the raw output below and re-run.");
       return;
     }
     try {
-      const validated = await validatePlan(parsed, {
-        spec,
-        plannerModel: "claude-opus-4-7",
-      });
+      const validated = await validatePlan(parsed, { spec, plannerModel: "claude-opus-4-7" });
       setPlan(validated);
-      // Fetch cost estimate in background — non-blocking.
       estimateCost(validated.plan).then(setEstimate).catch(() => {});
     } catch (err) {
       if (err instanceof PlanValidationError) {
-        setError(
-          "Planner output failed validation. See the raw output below for details.",
-        );
+        setError("Planner output failed validation. See the raw output below for details.");
       } else {
         setError((err as Error).message);
       }
@@ -204,33 +183,17 @@ export default function Home() {
     abortRef.current = controller;
 
     try {
-      // Use the (potentially manually modified) plan state.
-      const { job_id } = await startJob(
-        plan.plan,
-        spec,
-        providerOverrides,
-        selectedRepoId ?? undefined,
-        openPr,
-      );
+      const { job_id } = await startJob(plan.plan, spec, providerOverrides, selectedRepoId ?? undefined, openPr);
 
-      for await (const snapshot of streamJobEvents(job_id, {
-        signal: controller.signal,
-      })) {
+      for await (const snapshot of streamJobEvents(job_id, { signal: controller.signal })) {
         setJob(snapshot);
-        if (
-          snapshot.status === "completed" ||
-          snapshot.status === "failed" ||
-          snapshot.status === "cancelled"
-        ) {
-          // Refresh history when job finishes.
+        if (snapshot.status === "completed" || snapshot.status === "failed" || snapshot.status === "cancelled") {
           listJobs().then(setHistory).catch(() => {});
           break;
         }
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setError((err as Error).message);
-      }
+      if ((err as Error).name !== "AbortError") setError((err as Error).message);
     } finally {
       setJobRunning(false);
       abortRef.current = null;
@@ -238,19 +201,57 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
-      <header className="space-y-1">
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
-            <p className="text-sm text-slate-500">
-              Prompt → <code>architect</code> spec → <code>planner</code> DAG →
-              execute with real-time progress.
-            </p>
+    <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-4">
+      {/* ── Title bar ── */}
+      <header>
+        <div
+          className="pixel-box overflow-hidden"
+          style={{ marginBottom: 0 }}
+        >
+          {/* GBA-style title chrome */}
+          <div
+            style={{
+              background: "linear-gradient(180deg, #1a4a8a 0%, #0f3460 60%, #070b14 100%)",
+              padding: "16px 20px 12px",
+              borderBottom: "2px solid #070b14",
+            }}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div
+                  style={{
+                    fontFamily: "'Press Start 2P', monospace",
+                    fontSize: 18,
+                    letterSpacing: "0.12em",
+                    lineHeight: 1.3,
+                  }}
+                  className="text-glow-gold"
+                >
+                  ★ SWARM
+                </div>
+                <div style={{ fontFamily: "'VT323', monospace", fontSize: 14, color: "#4fc3f7", marginTop: 6, letterSpacing: "0.08em" }}>
+                  PROMPT → ARCHITECT → PLANNER → EXECUTE
+                </div>
+              </div>
+              <SettingsPanel />
+            </div>
           </div>
-          <SettingsPanel />
+          {/* Stepper */}
+          <div style={{ padding: "8px 16px", background: "#0a1525", borderTop: "1px solid #1a2a4a" }}>
+            <Stepper current={step} />
+          </div>
         </div>
-        <Stepper current={step} />
+
+        {/* Repo selector */}
+        <div className="mt-3">
+          <RepoSelector
+            repos={repos}
+            selectedRepoId={selectedRepoId}
+            onSelect={setSelectedRepoId}
+            onIngest={handleIngest}
+            ingesting={ingestingRepo}
+          />
+        </div>
       </header>
 
       {step === "prompt" && (
@@ -284,13 +285,17 @@ export default function Home() {
             executing={jobRunning}
           />
           {plan && selectedRepo?.url && (
-            <label className="flex items-center gap-2 text-sm text-slate-600">
+            <label
+              className="flex items-center gap-2 pixel-box-raised p-3"
+              style={{ fontSize: 8, color: "#94a3b8", cursor: "pointer" }}
+            >
               <input
                 type="checkbox"
                 checked={openPr}
                 onChange={(e) => setOpenPr(e.target.checked)}
+                style={{ accentColor: "#4fc3f7", width: 14, height: 14 }}
               />
-              Open GitHub PR on completion
+              OPEN GITHUB PR ON COMPLETION
             </label>
           )}
         </>
@@ -301,8 +306,11 @@ export default function Home() {
       )}
 
       {error && step === "spec" && (
-        <div className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+        <div
+          className="pixel-box"
+          style={{ borderColor: "#ef5350", fontSize: 8, color: "#ef5350", padding: 12 }}
+        >
+          ⚠ {error}
         </div>
       )}
 
@@ -311,100 +319,101 @@ export default function Home() {
       )}
 
       {step === "prompt" && (
-        <section className="rounded-md border border-slate-200 bg-white">
+        <div className="pixel-box overflow-hidden">
           <button
             onClick={() => setShowRegistry((v) => !v)}
-            className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            className="flex w-full items-center justify-between px-4 py-3 transition-colors"
+            style={{
+              fontSize: 8,
+              color: "#ffd700",
+              letterSpacing: "0.08em",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+            }}
           >
-            <span>Browse community agents</span>
-            <span className="text-slate-400 select-none">{showRegistry ? "↑" : "↓"}</span>
+            <span>▶ COMMUNITY AGENTS</span>
+            <span style={{ color: "#4a6fa5" }}>{showRegistry ? "▲" : "▼"}</span>
           </button>
           {showRegistry && (
-            <div className="border-t border-slate-100 px-4 py-3">
+            <div style={{ borderTop: "1px solid #1a2a4a", padding: "12px 16px" }}>
               <RegistryBrowser installedAgents={agents} />
             </div>
           )}
-        </section>
+        </div>
       )}
     </main>
   );
 }
 
 function JobHistory({ jobs }: { jobs: JobRun[] }) {
-  const STATUS_COLOR: Record<string, string> = {
-    completed: "text-emerald-700 bg-emerald-50",
-    failed: "text-red-700 bg-red-50",
-    running: "text-blue-700 bg-blue-50",
-    pending: "text-slate-600 bg-slate-100",
-    cancelled: "text-slate-500 bg-slate-100",
-  };
   return (
-    <section className="rounded-md border border-slate-200 bg-white p-4">
-      <h2 className="mb-3 text-sm font-medium text-slate-700">
-        Recent jobs ({jobs.length})
-      </h2>
-      <ul className="space-y-2">
-        {jobs.slice(0, 10).map((j) => {
-          const total = Object.keys(j.tasks).length;
-          const done = Object.values(j.tasks).filter(
-            (t) => t.status === "completed",
-          ).length;
-          return (
-            <li
-              key={j.job_id}
-              className="flex items-center justify-between rounded border border-slate-100 px-3 py-2 text-xs"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 font-medium capitalize",
-                    STATUS_COLOR[j.status] ?? "text-slate-600 bg-slate-100",
-                  )}
-                >
-                  {j.status}
+    <div className="pixel-box overflow-hidden">
+      <div className="pixel-titlebar">RECENT JOBS ({jobs.length})</div>
+      <div className="p-4">
+        <ul className="space-y-2">
+          {jobs.slice(0, 10).map((j) => {
+            const total = Object.keys(j.tasks).length;
+            const done = Object.values(j.tasks).filter((t) => t.status === "completed").length;
+            const statusClass =
+              j.status === "completed" ? "badge-completed" :
+              j.status === "failed"    ? "badge-failed"    :
+              j.status === "running"   ? "badge-running"   :
+              "badge-pending";
+            return (
+              <li
+                key={j.job_id}
+                className="flex items-center justify-between gap-3 p-2"
+                style={{
+                  background: "#070b14",
+                  border: "1px solid #1a2a4a",
+                  fontSize: 7,
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <span className={cn(statusClass)} style={{ fontSize: 7, padding: "1px 6px" }}>
+                    {j.status.toUpperCase()}
+                  </span>
+                  <span style={{ fontFamily: "monospace", color: "#4a6fa5" }}>{j.job_id}</span>
+                  <span style={{ color: "#4a6fa5" }}>{done}/{total}</span>
+                </div>
+                <span style={{ color: "#2a4060" }}>
+                  {new Date(j.started_at).toLocaleString()}
                 </span>
-                <code className="text-slate-500">{j.job_id}</code>
-                <span className="text-slate-400">
-                  {done}/{total} tasks
-                </span>
-              </div>
-              <span className="text-slate-400">
-                {new Date(j.started_at).toLocaleString()}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }
 
 function Stepper({ current }: { current: Step }) {
   const steps: { id: Step; label: string }[] = [
-    { id: "prompt", label: "1. Prompt" },
-    { id: "spec", label: "2. Spec" },
-    { id: "plan", label: "3. Plan" },
-    { id: "execute", label: "4. Execute" },
+    { id: "prompt",  label: "1.PROMPT"  },
+    { id: "spec",    label: "2.SPEC"    },
+    { id: "plan",    label: "3.PLAN"    },
+    { id: "execute", label: "4.EXECUTE" },
   ];
   const order: Step[] = ["prompt", "spec", "plan", "execute"];
   const currentIdx = order.indexOf(current);
 
   return (
-    <ol className="flex items-center gap-2 text-xs text-slate-500">
+    <div className="pixel-stepper">
       {steps.map((s, i) => {
-        const reached = order.indexOf(s.id) <= currentIdx;
+        const idx = order.indexOf(s.id);
+        const isDone = idx < currentIdx;
+        const isActive = idx === currentIdx;
         return (
-          <li
+          <div
             key={s.id}
-            className={reached ? "font-medium text-slate-900" : "text-slate-400"}
+            className={cn("pixel-step", isActive && "active", isDone && "done")}
           >
-            {s.label}
-            {i < steps.length - 1 && (
-              <span className="ml-2 text-slate-300">→</span>
-            )}
-          </li>
+            {isDone ? "✓" : ""}{s.label}
+          </div>
         );
       })}
-    </ol>
+    </div>
   );
 }

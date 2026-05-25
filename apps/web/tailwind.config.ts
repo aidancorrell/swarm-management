@@ -10,11 +10,26 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Placeholder palette — full shadcn tokens land when components do.
-        background: "hsl(0 0% 100%)",
-        foreground: "hsl(222 47% 11%)",
-        muted: "hsl(210 40% 96%)",
-        accent: "hsl(217 91% 60%)",
+        background:   "#0d0d1a",
+        foreground:   "#e2e8f0",
+        muted:        "#16213e",
+        accent:       "#4fc3f7",
+        "bg-panel":   "#1a1a2e",
+        "bg-window":  "#16213e",
+        "bg-card":    "#0f3460",
+        "px-gold":    "#ffd700",
+        "px-blue":    "#4fc3f7",
+        "px-red":     "#ef5350",
+        "px-green":   "#66bb6a",
+        "px-amber":   "#ffb300",
+      },
+      fontFamily: {
+        pixel: ['"Press Start 2P"', "monospace"],
+        vt:    ['"VT323"', "monospace"],
+      },
+      boxShadow: {
+        pixel:  "4px 4px 0 #070b14",
+        "pixel-sm": "2px 2px 0 #070b14",
       },
     },
   },

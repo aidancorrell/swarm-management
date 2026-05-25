@@ -4,8 +4,6 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { cn } from "@/lib/utils";
-
 type Tab = "edit" | "preview";
 
 export function SpecEditor({
@@ -27,73 +25,90 @@ export function SpecEditor({
   const showEdit = !streaming;
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium text-slate-700">
-          Tech spec {streaming && <span className="text-slate-400">— streaming…</span>}
-        </h2>
+    <section className="pixel-box overflow-hidden space-y-0">
+      <div className="pixel-titlebar justify-between">
+        <span>
+          TECH SPEC
+          {streaming && (
+            <span style={{ color: "#4fc3f7", marginLeft: 8 }}>
+              <span className="cursor-blink">█</span> STREAMING…
+            </span>
+          )}
+        </span>
         {showEdit && (
-          <div className="flex rounded-md border border-slate-200 text-xs">
+          <div className="flex" style={{ gap: 0 }}>
             {(["preview", "edit"] as Tab[]).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={cn(
-                  "px-3 py-1",
-                  tab === t
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-50",
-                )}
+                style={{
+                  fontFamily: "'Press Start 2P', monospace",
+                  fontSize: 7,
+                  padding: "4px 10px",
+                  background: tab === t ? "#ffd700" : "transparent",
+                  color: tab === t ? "#070b14" : "#4a6fa5",
+                  border: `1px solid ${tab === t ? "#ffd700" : "#1a2a4a"}`,
+                  cursor: "pointer",
+                  letterSpacing: "0.06em",
+                }}
               >
-                {t === "preview" ? "Preview" : "Edit"}
+                {t.toUpperCase()}
               </button>
             ))}
           </div>
         )}
       </div>
 
-      {streaming || tab === "preview" ? (
-        <article className="prose prose-slate max-w-none rounded-md border border-slate-200 bg-white p-6">
-          {value ? (
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
-          ) : (
-            <p className="text-sm text-slate-400">
-              {streaming ? "Drafting…" : "Spec will appear here."}
-            </p>
-          )}
-        </article>
-      ) : (
-        <textarea
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          rows={24}
-          className="w-full resize-y rounded-md border border-slate-300 bg-white p-3 font-mono text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-        />
-      )}
-
-      {!streaming && value && (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onApprove}
-            disabled={busy}
-            className={cn(
-              "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
-              "disabled:cursor-not-allowed disabled:opacity-50",
+      <div className="p-4 space-y-4">
+        {streaming || tab === "preview" ? (
+          <div
+            className="prose max-w-none pixel-box-sunken"
+            style={{ padding: 16, minHeight: 120 }}
+          >
+            {value ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
+            ) : (
+              <p style={{ fontFamily: "'VT323', monospace", fontSize: 14, color: "#2a4060" }}>
+                {streaming ? "Drafting…" : "Spec will appear here."}
+              </p>
             )}
-          >
-            {busy ? "Planning…" : "Approve & generate plan"}
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            className="rounded-md border border-slate-300 px-3 py-2 text-sm"
-          >
-            Start over
-          </button>
-        </div>
-      )}
+          </div>
+        ) : (
+          <textarea
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            rows={24}
+            className="input-pixel"
+          />
+        )}
+
+        {!streaming && value && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onApprove}
+              disabled={busy}
+              className="btn-pixel btn-pixel-green"
+            >
+              {busy ? (
+                <span className="flex items-center gap-2">
+                  <span className="cursor-blink">█</span> PLANNING…
+                </span>
+              ) : (
+                "▶ APPROVE & GENERATE PLAN"
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onReset}
+              className="btn-pixel btn-pixel-secondary"
+            >
+              ← START OVER
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }

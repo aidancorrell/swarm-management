@@ -2,8 +2,6 @@
 
 import { useState } from "react";
 
-import { cn } from "@/lib/utils";
-
 export function PromptForm({
   disabled,
   onSubmit,
@@ -20,31 +18,36 @@ export function PromptForm({
         if (!prompt.trim() || disabled) return;
         onSubmit(prompt.trim());
       }}
-      className="flex flex-col gap-3"
+      className="pixel-box overflow-hidden"
     >
-      <textarea
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder="e.g. A CLI that converts CSV files to nicely-formatted Markdown tables."
-        rows={5}
-        className={cn(
-          "w-full resize-y rounded-md border border-slate-300 bg-white p-3",
-          "font-mono text-sm focus:border-accent focus:outline-none",
-          "focus:ring-1 focus:ring-accent",
-        )}
-        disabled={disabled}
-      />
-      <div>
-        <button
-          type="submit"
-          disabled={disabled || !prompt.trim()}
-          className={cn(
-            "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
-            "disabled:cursor-not-allowed disabled:opacity-50",
-          )}
-        >
-          Generate spec
-        </button>
+      <div className="pixel-titlebar">NEW MISSION</div>
+      <div className="p-4 space-y-4">
+        <div style={{ fontSize: 8, color: "#94a3b8", letterSpacing: "0.06em" }}>
+          DESCRIBE YOUR PROJECT:
+        </div>
+        <textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="e.g. A CLI that converts CSV files to Markdown tables..."
+          rows={5}
+          className="input-pixel"
+          disabled={disabled}
+        />
+        <div>
+          <button
+            type="submit"
+            disabled={disabled || !prompt.trim()}
+            className="btn-pixel btn-pixel-green"
+          >
+            {disabled ? (
+              <span className="flex items-center gap-2">
+                <span className="cursor-blink">█</span> GENERATING…
+              </span>
+            ) : (
+              "▶ GENERATE SPEC"
+            )}
+          </button>
+        </div>
       </div>
     </form>
   );

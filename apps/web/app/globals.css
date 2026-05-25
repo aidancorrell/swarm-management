@@ -1,8 +1,377 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323:wght@400&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html,
-body {
-  height: 100%;
+:root {
+  --bg-deep:    #0d0d1a;
+  --bg-panel:   #1a1a2e;
+  --bg-window:  #16213e;
+  --bg-card:    #0f3460;
+  --border-hi:  #4a6fa5;
+  --border-lo:  #070b14;
+  --gold:       #ffd700;
+  --gold-dim:   #b8960c;
+  --blue-bright:#4fc3f7;
+  --red-bright: #ef5350;
+  --green-bright:#66bb6a;
+  --amber:      #ffb300;
+  --text-main:  #e2e8f0;
+  --text-dim:   #94a3b8;
+  --text-gold:  #ffd700;
+  --pixel-border: 2px;
 }
+
+html, body {
+  height: 100%;
+  background-color: var(--bg-deep);
+  color: var(--text-main);
+  font-family: 'Press Start 2P', monospace;
+  font-size: 10px;
+  image-rendering: pixelated;
+}
+
+/* ── Scanline overlay ─────────────────────────────────────────────── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── Pixel border mixin ───────────────────────────────────────────── */
+.pixel-box {
+  border: 2px solid var(--border-hi);
+  box-shadow:
+    inset 2px 2px 0 rgba(255,255,255,0.12),
+    inset -2px -2px 0 rgba(0,0,0,0.4),
+    4px 4px 0 rgba(0,0,0,0.5);
+  background: var(--bg-panel);
+}
+
+.pixel-box-raised {
+  border: 2px solid var(--border-hi);
+  box-shadow:
+    inset 2px 2px 0 rgba(255,255,255,0.2),
+    inset -2px -2px 0 rgba(0,0,0,0.5);
+  background: var(--bg-window);
+}
+
+.pixel-box-sunken {
+  border: 2px solid var(--border-lo);
+  box-shadow:
+    inset 2px 2px 0 rgba(0,0,0,0.5),
+    inset -2px -2px 0 rgba(255,255,255,0.08);
+  background: #070b14;
+}
+
+/* ── Window chrome title bar ──────────────────────────────────────── */
+.pixel-titlebar {
+  background: linear-gradient(90deg, #1a4a8a 0%, #2e6cc7 50%, #1a4a8a 100%);
+  padding: 4px 8px;
+  font-size: 9px;
+  color: #fff;
+  letter-spacing: 0.05em;
+  border-bottom: 2px solid var(--border-lo);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  image-rendering: pixelated;
+}
+
+.pixel-titlebar::before {
+  content: '▶';
+  color: var(--gold);
+  font-size: 8px;
+}
+
+/* ── GBA-style buttons ────────────────────────────────────────────── */
+.btn-pixel {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  padding: 8px 16px;
+  background: var(--bg-card);
+  color: var(--text-gold);
+  border: 2px solid var(--gold-dim);
+  box-shadow:
+    inset 1px 1px 0 rgba(255,215,0,0.3),
+    inset -1px -1px 0 rgba(0,0,0,0.5),
+    3px 3px 0 var(--border-lo);
+  cursor: pointer;
+  transition: transform 0.05s, box-shadow 0.05s;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.btn-pixel:hover:not(:disabled) {
+  background: #1a4a8a;
+  border-color: var(--gold);
+  color: #fff;
+}
+.btn-pixel:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--border-lo);
+}
+.btn-pixel:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-pixel-red {
+  background: #4a0a0a;
+  border-color: #ef5350;
+  color: #ef5350;
+}
+.btn-pixel-red:hover:not(:disabled) {
+  background: #8b1a1a;
+}
+
+.btn-pixel-green {
+  background: #0a2a0a;
+  border-color: #66bb6a;
+  color: #66bb6a;
+}
+.btn-pixel-green:hover:not(:disabled) {
+  background: #1a4a1a;
+  color: #fff;
+}
+
+.btn-pixel-secondary {
+  background: var(--bg-panel);
+  border-color: var(--border-hi);
+  color: var(--text-dim);
+}
+
+/* ── Dialog box (Pokémon speech style) ───────────────────────────── */
+.dialog-box {
+  background: var(--bg-panel);
+  border: 3px solid var(--blue-bright);
+  box-shadow:
+    0 0 0 1px var(--bg-deep),
+    4px 4px 0 #070b14;
+  padding: 12px 16px;
+  position: relative;
+  font-size: 9px;
+  line-height: 1.8;
+  color: var(--text-main);
+}
+
+/* ── Pixel status badges ──────────────────────────────────────────── */
+.badge-pending  { background: #1a1a3a; color: #7c8db5; border: 1px solid #2a2a5a; }
+.badge-running  { background: #0a2040; color: var(--blue-bright); border: 1px solid var(--blue-bright); animation: blink-border 1s step-end infinite; }
+.badge-completed{ background: #0a2a0a; color: var(--green-bright); border: 1px solid var(--green-bright); }
+.badge-failed   { background: #2a0a0a; color: var(--red-bright); border: 1px solid var(--red-bright); }
+.badge-skipped  { background: #2a1a00; color: var(--amber); border: 1px solid var(--amber); }
+
+@keyframes blink-border {
+  0%, 100% { border-color: var(--blue-bright); }
+  50%       { border-color: transparent; }
+}
+
+/* ── Pixel progress bar ───────────────────────────────────────────── */
+.pixel-progress-track {
+  height: 8px;
+  background: #070b14;
+  border: 1px solid var(--border-hi);
+  box-shadow: inset 1px 1px 0 rgba(0,0,0,0.5);
+  overflow: hidden;
+  image-rendering: pixelated;
+}
+.pixel-progress-fill {
+  height: 100%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--green-bright) 0px,
+    var(--green-bright) 6px,
+    #3a8a3a 6px,
+    #3a8a3a 8px
+  );
+  transition: width 0.4s steps(10);
+  box-shadow: 0 0 6px rgba(102,187,106,0.6);
+}
+
+/* ── Textarea / input retro style ────────────────────────────────── */
+.input-pixel {
+  font-family: 'VT323', monospace;
+  font-size: 16px;
+  background: #070b14;
+  color: var(--green-bright);
+  border: 2px solid var(--border-hi);
+  padding: 8px 12px;
+  width: 100%;
+  box-shadow: inset 2px 2px 0 rgba(0,0,0,0.5);
+  outline: none;
+  caret-color: var(--gold);
+  resize: vertical;
+}
+.input-pixel::placeholder {
+  color: #2a4060;
+}
+.input-pixel:focus {
+  border-color: var(--blue-bright);
+  box-shadow:
+    inset 2px 2px 0 rgba(0,0,0,0.5),
+    0 0 8px rgba(79,195,247,0.3);
+}
+
+/* ── Section header label ─────────────────────────────────────────── */
+.section-label {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  border-left: 3px solid var(--gold);
+  padding-left: 8px;
+  margin-bottom: 8px;
+}
+
+/* ── Pixel art agent sprite bounce ───────────────────────────────── */
+@keyframes sprite-idle {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-2px); }
+}
+@keyframes sprite-work {
+  0%   { transform: translateY(0) rotate(0deg); }
+  25%  { transform: translateY(-3px) rotate(-2deg); }
+  75%  { transform: translateY(-1px) rotate(2deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes sprite-done {
+  0%, 90%, 100% { transform: scale(1); }
+  95%           { transform: scale(1.15); }
+}
+@keyframes sprite-failed {
+  0%, 100%  { transform: translateX(0); }
+  20%, 60%  { transform: translateX(-3px); }
+  40%, 80%  { transform: translateX(3px); }
+}
+
+.sprite-idle     { animation: sprite-idle 1.6s ease-in-out infinite; }
+.sprite-working  { animation: sprite-work 0.5s ease-in-out infinite; }
+.sprite-done     { animation: sprite-done 1s ease-in-out infinite; }
+.sprite-failed   { animation: sprite-failed 0.4s ease-in-out 3; }
+
+/* ── Speech bubble ────────────────────────────────────────────────── */
+.speech-bubble {
+  position: relative;
+  background: var(--bg-panel);
+  border: 2px solid var(--blue-bright);
+  padding: 4px 8px;
+  font-size: 7px;
+  color: var(--blue-bright);
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 #070b14;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.speech-bubble::before {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 12px;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 6px solid var(--blue-bright);
+}
+.speech-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 14px;
+  width: 0;
+  height: 0;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+  border-top: 4px solid var(--bg-panel);
+}
+
+/* ── Stepper ──────────────────────────────────────────────────────── */
+.pixel-stepper {
+  display: flex;
+  gap: 0;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+}
+.pixel-step {
+  padding: 4px 10px;
+  border: 1px solid var(--border-hi);
+  background: var(--bg-panel);
+  color: var(--text-dim);
+  margin-right: -1px;
+}
+.pixel-step.active {
+  background: var(--bg-card);
+  color: var(--gold);
+  border-color: var(--gold);
+  z-index: 1;
+}
+.pixel-step.done {
+  color: var(--green-bright);
+  border-color: var(--green-bright);
+  background: #0a1a0a;
+}
+
+/* ── Scrollbar retro style ────────────────────────────────────────── */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #070b14; }
+::-webkit-scrollbar-thumb { background: var(--bg-card); border: 1px solid var(--border-hi); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
+
+/* ── Blinking cursor ──────────────────────────────────────────────── */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+.cursor-blink { animation: blink 1s step-end infinite; }
+
+/* ── Glowing gold text ────────────────────────────────────────────── */
+.text-glow-gold {
+  color: var(--gold);
+  text-shadow: 0 0 8px rgba(255,215,0,0.6), 0 0 16px rgba(255,215,0,0.3);
+}
+
+/* ── Task card wave label ─────────────────────────────────────────── */
+.wave-label {
+  font-size: 8px;
+  color: var(--gold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border: 1px solid var(--gold-dim);
+  background: #1a1400;
+  display: inline-block;
+  margin-bottom: 8px;
+  box-shadow: 2px 2px 0 #070b14;
+}
+
+/* ── Prose overrides for spec viewer ─────────────────────────────── */
+.prose {
+  font-family: 'VT323', monospace !important;
+  font-size: 15px !important;
+  color: var(--text-main) !important;
+  line-height: 1.6 !important;
+}
+.prose h1,.prose h2,.prose h3 {
+  font-family: 'Press Start 2P', monospace !important;
+  color: var(--gold) !important;
+  font-size: 10px !important;
+}
+.prose code {
+  color: var(--green-bright) !important;
+  background: #070b14 !important;
+  padding: 1px 4px !important;
+  font-family: 'VT323', monospace !important;
+  font-size: 14px !important;
+}
+.prose a { color: var(--blue-bright) !important; }
+.prose strong { color: var(--gold) !important; }

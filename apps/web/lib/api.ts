@@ -164,6 +164,7 @@ export interface TaskRun {
   error: string | null;
   iterations: number;
   tool_calls: ToolCallRecord[];
+  current_action: string | null;
 }
 
 export interface JobRun {
@@ -175,6 +176,7 @@ export interface JobRun {
   tasks: Record<string, TaskRun>;
   workspace: string | null;
   error: string | null;
+  pr_url: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -109,7 +109,7 @@ export function SpiderGraph({
             key={p}
             points={ringPolygon(p)}
             fill="none"
-            stroke="#e2e8f0"
+            stroke="#1a2a4a"
             strokeWidth={0.75}
           />
         ))}
@@ -127,7 +127,7 @@ export function SpiderGraph({
                 y1={cy}
                 x2={x}
                 y2={y}
-                stroke="#cbd5e1"
+                stroke="#1a2a4a"
                 strokeWidth={0.75}
               />
               <text
@@ -136,7 +136,8 @@ export function SpiderGraph({
                 fontSize={7}
                 textAnchor={anchor}
                 dominantBaseline="middle"
-                fill="#64748b"
+                fill="#4a6fa5"
+                fontFamily="monospace"
               >
                 {axisLabel}
               </text>
@@ -172,13 +173,14 @@ export function SpiderGraph({
             top: tooltipPos.y + 8,
             zIndex: 50,
             pointerEvents: "none",
-            background: "#1e293b",
-            color: "#f1f5f9",
-            borderRadius: 6,
+            background: "#0a1525",
+            color: "#e2e8f0",
+            border: "2px solid #4fc3f7",
             padding: "6px 8px",
-            fontSize: 11,
+            fontSize: 10,
             minWidth: 120,
-            boxShadow: "0 4px 12px rgba(0,0,0,0.25)",
+            boxShadow: "3px 3px 0 #070b14",
+            fontFamily: "monospace",
           }}
         >
           {entries.map(([axisLabel, score]) => (

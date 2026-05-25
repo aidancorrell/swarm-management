@@ -1,46 +1,45 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { cn } from "@/lib/utils";
 import type { TaskNode, ValidatedPlanResponse, AgentInfo, CostEstimate } from "@/lib/api";
-import { flattenAbilities } from "./SpiderGraph";
+import { SpiderGraph, flattenAbilities } from "./SpiderGraph";
+import { AgentSprite } from "./AgentSprite";
 
-const COMPLEXITY_COLOR: Record<TaskNode["complexity"], string> = {
-  small: "bg-emerald-100 text-emerald-800",
-  medium: "bg-amber-100 text-amber-800",
-  large: "bg-rose-100 text-rose-800",
+const AGENT_COLORS: Record<string, string> = {
+  scaffolder:      "#ffd700",
+  "backend-coder": "#818cf8",
+  "frontend-coder":"#f472b6",
+  tester:          "#34d399",
+  reviewer:        "#fbbf24",
+  architect:       "#60a5fa",
+  planner:         "#22d3ee",
 };
 
-type Mode = "auto" | "manual";
+const COMPLEXITY_BADGE: Record<TaskNode["complexity"], { bg: string; color: string; label: string }> = {
+  small:  { bg: "#0a2a0a", color: "#66bb6a", label: "EASY" },
+  medium: { bg: "#2a1a00", color: "#ffb300", label: "MED"  },
+  large:  { bg: "#2a0a0a", color: "#ef5350", label: "HARD" },
+};
 
-/**
- * Simple heuristic: warn when the reassigned agent has low ability for the
- * task type implied by the task title keywords.
- */
 function hasMismatchWarning(task: TaskNode, agent: AgentInfo | undefined): boolean {
   if (!agent) return false;
   const title = task.title.toLowerCase();
-  const abilities = agent.abilities;
-
-  // Flatten all scores so we can check cross-group keys.
-  const flat = flattenAbilities(abilities);
-
+  const flat = flattenAbilities(agent.abilities);
   const checks: Array<{ keywords: string[]; abilityKey: string }> = [
     { keywords: ["test", "testing", "spec"], abilityKey: "testing" },
     { keywords: ["backend", "api", "server"], abilityKey: "api_design" },
     { keywords: ["frontend", "ui", "component"], abilityKey: "ui" },
   ];
-
   for (const { keywords, abilityKey } of checks) {
     if (keywords.some((kw) => title.includes(kw))) {
-      const score = flat[abilityKey] ?? 0;
-      if (score < 40) return true;
+      if ((flat[abilityKey] ?? 0) < 40) return true;
     }
   }
   return false;
 }
 
 const KNOWN_PROVIDERS = ["anthropic", "openai", "google", "ollama"] as const;
+type Mode = "auto" | "manual";
 
 export function PlanView({
   streaming,
@@ -68,15 +67,12 @@ export function PlanView({
   executing?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>("auto");
-
-  // Local task overrides: taskId → agentId (only populated in manual mode).
   const [agentOverrides, setAgentOverrides] = useState<Record<string, string>>({});
 
   const handleAgentChange = useCallback(
     (taskId: string, newAgentId: string) => {
       setAgentOverrides((prev) => {
         const next = { ...prev, [taskId]: newAgentId };
-        // If the original agent is re-selected, remove the override.
         if (plan) {
           const original = plan.plan.dag.tasks.find((t) => t.id === taskId)?.agent_id;
           if (original === newAgentId) {
@@ -92,13 +88,7 @@ export function PlanView({
         const updatedTasks = plan.plan.dag.tasks.map((t) =>
           t.id === taskId ? { ...t, agent_id: newAgentId } : t,
         );
-        onPlanChange({
-          ...plan,
-          plan: {
-            ...plan.plan,
-            dag: { tasks: updatedTasks },
-          },
-        });
+        onPlanChange({ ...plan, plan: { ...plan.plan, dag: { tasks: updatedTasks } } });
       }
     },
     [plan, onPlanChange],
@@ -106,34 +96,63 @@ export function PlanView({
 
   if (streaming) {
     return (
-      <section className="rounded-md border border-slate-200 bg-white p-4">
-        <div className="mb-2 text-sm font-medium text-slate-700">
-          Planner streaming…
+      <div className="pixel-box overflow-hidden">
+        <div className="pixel-titlebar">
+          PLANNER <span className="cursor-blink" style={{ marginLeft: 8 }}>█</span> STREAMING…
         </div>
-        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-3 font-mono text-xs text-slate-700">
-          {raw || "…"}
-        </pre>
-      </section>
+        <div className="p-4">
+          <pre
+            className="pixel-box-sunken"
+            style={{
+              fontFamily: "'VT323', monospace",
+              fontSize: 13,
+              color: "#4fc3f7",
+              padding: 12,
+              maxHeight: 320,
+              overflow: "auto",
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+              lineHeight: 1.4,
+            }}
+          >
+            {raw || "…"}
+          </pre>
+        </div>
+      </div>
     );
   }
 
   if (error) {
     return (
-      <section className="space-y-3">
-        <div className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-700">
-          {error}
+      <div className="space-y-3">
+        <div className="pixel-box" style={{ borderColor: "#ef5350", padding: 12, fontSize: 8, color: "#ef5350" }}>
+          ⚠ {error}
         </div>
         {raw && (
-          <details className="rounded-md border border-slate-200 bg-white p-4 text-xs">
-            <summary className="cursor-pointer text-sm font-medium text-slate-700">
-              Raw planner output
+          <details className="pixel-box overflow-hidden">
+            <summary
+              className="pixel-titlebar"
+              style={{ cursor: "pointer", listStyle: "none" }}
+            >
+              ▶ RAW PLANNER OUTPUT
             </summary>
-            <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words rounded bg-slate-50 p-3 font-mono text-slate-700">
+            <pre
+              style={{
+                fontFamily: "'VT323', monospace",
+                fontSize: 13,
+                color: "#94a3b8",
+                padding: 12,
+                maxHeight: 320,
+                overflow: "auto",
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+              }}
+            >
               {raw}
             </pre>
           </details>
         )}
-      </section>
+      </div>
     );
   }
 
@@ -143,223 +162,254 @@ export function PlanView({
   const taskById = new Map<string, TaskNode>(tasks.map((t) => [t.id, t]));
   const meta = plan.plan.meta;
   const blockedByUnknown = plan.unknown_agents.length > 0;
-
-  // Build agent lookup map for manual mode.
-  const agentById = new Map<string, AgentInfo>(
-    (agents ?? []).map((a) => [a.id, a]),
-  );
+  const agentById = new Map<string, AgentInfo>((agents ?? []).map((a) => [a.id, a]));
 
   return (
     <section className="space-y-4">
-      <header className="flex items-baseline justify-between">
-        <div className="space-y-0.5">
-          <h2 className="text-sm font-medium text-slate-700">
-            Plan — {tasks.length} tasks in {plan.waves.length} wave
-            {plan.waves.length === 1 ? "" : "s"}
-          </h2>
-          <p className="text-xs text-slate-400">
-            <code>{meta.plan_id}</code> · validated{" "}
-            {new Date(meta.validated_at).toLocaleTimeString()}
-            {meta.planner_model && <> · model {meta.planner_model}</>}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {blockedByUnknown && (
-            <span className="text-xs text-amber-700">
-              {plan.unknown_agents.length} task
-              {plan.unknown_agents.length === 1 ? "" : "s"} assigned to unknown
-              agents
-            </span>
-          )}
-
-          {/* Mode toggle */}
-          <div className="flex rounded-md border border-slate-200 text-xs">
+      {/* Plan header */}
+      <div className="pixel-box overflow-hidden">
+        <div className="pixel-titlebar justify-between">
+          <span>MISSION PLAN — {tasks.length} TASKS · {plan.waves.length} WAVE{plan.waves.length !== 1 ? "S" : ""}</span>
+          <div className="flex gap-1">
             {(["auto", "manual"] as Mode[]).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => {
                   setMode(m);
-                  // Reset overrides when switching back to auto.
                   if (m === "auto") setAgentOverrides({});
                 }}
-                className={cn(
-                  "px-3 py-1 capitalize",
-                  mode === m
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-50",
-                )}
+                style={{
+                  fontFamily: "'Press Start 2P', monospace",
+                  fontSize: 6,
+                  padding: "3px 8px",
+                  background: mode === m ? "#ffd700" : "transparent",
+                  color: mode === m ? "#070b14" : "#4a6fa5",
+                  border: `1px solid ${mode === m ? "#ffd700" : "#1a2a4a"}`,
+                  cursor: "pointer",
+                  letterSpacing: "0.06em",
+                }}
               >
-                {m}
+                {m.toUpperCase()}
               </button>
             ))}
           </div>
         </div>
-      </header>
 
+        <div className="p-4 space-y-2">
+          <div style={{ fontSize: 7, color: "#4a6fa5", fontFamily: "monospace" }}>
+            {meta.plan_id} · {new Date(meta.validated_at).toLocaleTimeString()}
+            {meta.planner_model && ` · ${meta.planner_model}`}
+          </div>
+
+          {blockedByUnknown && (
+            <div style={{ fontSize: 7, color: "#ffb300" }}>
+              ⚠ {plan.unknown_agents.length} TASK{plan.unknown_agents.length !== 1 ? "S" : ""} ASSIGNED TO UNKNOWN AGENTS
+            </div>
+          )}
+          {mode === "manual" && Object.keys(agentOverrides).length > 0 && (
+            <div style={{ fontSize: 7, color: "#4fc3f7" }}>
+              ★ {Object.keys(agentOverrides).length} TASK{Object.keys(agentOverrides).length !== 1 ? "S" : ""} REASSIGNED MANUALLY
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Execute button + cost */}
       {onExecute && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
+        <div className="pixel-box-raised p-4 space-y-2">
+          <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
               onClick={onExecute}
               disabled={executing}
-              className={cn(
-                "rounded-md bg-accent px-4 py-2 text-sm font-medium text-white",
-                "disabled:cursor-not-allowed disabled:opacity-50",
-              )}
+              className="btn-pixel btn-pixel-green"
             >
-              {executing ? "Running…" : "Execute plan"}
+              {executing ? (
+                <span className="flex items-center gap-2">
+                  <span className="cursor-blink">█</span> RUNNING…
+                </span>
+              ) : (
+                "▶▶ EXECUTE PLAN"
+              )}
             </button>
             {estimate && !executing && (
-              <span
-                className="rounded-md bg-slate-100 px-3 py-1.5 text-xs text-slate-600"
+              <div
+                style={{
+                  fontSize: 7,
+                  color: "#ffd700",
+                  padding: "4px 10px",
+                  background: "#1a1400",
+                  border: "1px solid #b8960c",
+                  boxShadow: "2px 2px 0 #070b14",
+                }}
                 title={estimate.note}
               >
-                ~${estimate.total_cost_usd.toFixed(3)} est. ·{" "}
-                {(estimate.total_input_tokens / 1000).toFixed(0)}k in /{" "}
-                {(estimate.total_output_tokens / 1000).toFixed(0)}k out tokens
-              </span>
+                ~${estimate.total_cost_usd.toFixed(3)} · {(estimate.total_input_tokens / 1000).toFixed(0)}k↑ {(estimate.total_output_tokens / 1000).toFixed(0)}k↓
+              </div>
             )}
           </div>
           {blockedByUnknown && (
-            <p className="text-xs text-amber-700">
-              Tasks with unknown agents will fail; their dependents will be
-              skipped.
-            </p>
-          )}
-          {mode === "manual" && Object.keys(agentOverrides).length > 0 && (
-            <p className="text-xs text-indigo-700">
-              {Object.keys(agentOverrides).length} task
-              {Object.keys(agentOverrides).length === 1 ? "" : "s"} reassigned
-              manually.
-            </p>
+            <div style={{ fontSize: 7, color: "#ffb300" }}>
+              ⚠ TASKS WITH UNKNOWN AGENTS WILL FAIL; THEIR DEPENDENTS WILL BE SKIPPED.
+            </div>
           )}
         </div>
       )}
 
+      {/* Wave list */}
       <ol className="space-y-4">
         {plan.waves.map((waveIds, idx) => (
-          <li key={idx} className="space-y-2">
-            <div className="text-xs uppercase tracking-wide text-slate-500">
-              Wave {idx + 1}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
+          <li key={idx}>
+            <div className="wave-label">WAVE {idx + 1}</div>
+            <div className="grid gap-3 sm:grid-cols-2">
               {waveIds.map((tid) => {
                 const t = taskById.get(tid);
                 if (!t) return null;
                 const unknown = plan.unknown_agents.includes(t.id);
                 const effectiveAgentId = agentOverrides[t.id] ?? t.agent_id;
                 const assignedAgent = agentById.get(effectiveAgentId);
-                const mismatch =
-                  mode === "manual" &&
-                  t.id in agentOverrides &&
-                  hasMismatchWarning(
-                    { ...t, agent_id: effectiveAgentId },
-                    assignedAgent,
-                  );
+                const mismatch = mode === "manual" && t.id in agentOverrides && hasMismatchWarning({ ...t, agent_id: effectiveAgentId }, assignedAgent);
+                const agentColor = AGENT_COLORS[effectiveAgentId] ?? "#6366f1";
+                const abilities = assignedAgent ? flattenAbilities(assignedAgent.abilities) : undefined;
+                const complexity = COMPLEXITY_BADGE[t.complexity];
 
                 return (
-                  <article
+                  <div
                     key={t.id}
-                    className={cn(
-                      "rounded-md border bg-white p-3 text-sm shadow-sm",
-                      unknown ? "border-amber-300" : "border-slate-200",
-                    )}
+                    style={{
+                      background: "#0a1525",
+                      border: `2px solid ${unknown ? "#ffb300" : "#1a2a4a"}`,
+                      boxShadow: "2px 2px 0 #070b14",
+                    }}
                   >
-                    <header className="mb-1 flex items-center justify-between gap-2">
-                      <code className="font-mono text-xs text-slate-500">
-                        {t.id}
-                      </code>
+                    {/* Card title bar */}
+                    <div
+                      style={{
+                        background: "#070b14",
+                        borderBottom: `1px solid ${unknown ? "#ffb300" : "#1a2a4a"}`,
+                        padding: "6px 10px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 8,
+                      }}
+                    >
+                      <span style={{ fontFamily: "monospace", fontSize: 8, color: "#4a6fa5" }}>{t.id}</span>
                       <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-xs font-medium",
-                          COMPLEXITY_COLOR[t.complexity],
-                        )}
+                        style={{
+                          fontSize: 7,
+                          padding: "2px 6px",
+                          background: complexity.bg,
+                          color: complexity.color,
+                          border: `1px solid ${complexity.color}`,
+                        }}
                       >
-                        {t.complexity}
+                        {complexity.label}
                       </span>
-                    </header>
-                    <h3 className="font-medium text-slate-900">{t.title}</h3>
-                    <p className="mt-1 text-xs text-slate-600">{t.description}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      {mode === "manual" && agents && agents.length > 0 ? (
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={effectiveAgentId}
-                            onChange={(e) =>
-                              handleAgentChange(t.id, e.target.value)
-                            }
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700 focus:border-indigo-400 focus:outline-none"
-                          >
-                            {!agents.find((a) => a.id === t.agent_id) && (
-                              <option value={t.agent_id}>{t.agent_id}</option>
-                            )}
-                            {agents.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.id}
-                              </option>
-                            ))}
-                          </select>
-                          <select
-                            value={providerOverrides[effectiveAgentId] ?? ""}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              const next = { ...providerOverrides };
-                              if (v) next[effectiveAgentId] = v;
-                              else delete next[effectiveAgentId];
-                              onProviderOverrideChange?.(next);
-                            }}
-                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs text-slate-600 focus:border-indigo-400 focus:outline-none"
-                            title="Provider override"
-                          >
-                            <option value="">default</option>
-                            {KNOWN_PROVIDERS.map((p) => (
-                              <option key={p} value={p}>{p}</option>
-                            ))}
-                          </select>
-                          {mismatch && (
-                            <span
-                              title="This agent may have low ability for this task type"
-                              className="text-amber-500"
+                    </div>
+
+                    <div className="p-3 space-y-3">
+                      <div>
+                        <div style={{ fontSize: 8, color: "#e2e8f0", marginBottom: 4 }}>{t.title}</div>
+                        <div style={{ fontFamily: "'VT323', monospace", fontSize: 13, color: "#94a3b8", lineHeight: 1.4 }}>
+                          {t.description}
+                        </div>
+                      </div>
+
+                      {/* Agent + spidergraph row */}
+                      <div className="flex items-center gap-3">
+                        <AgentSprite agentId={effectiveAgentId} state="idle" size={40} />
+                        <div className="flex-1">
+                          {mode === "manual" && agents && agents.length > 0 ? (
+                            <div className="space-y-1">
+                              <select
+                                value={effectiveAgentId}
+                                onChange={(e) => handleAgentChange(t.id, e.target.value)}
+                                style={{
+                                  fontFamily: "'Press Start 2P', monospace",
+                                  fontSize: 7,
+                                  background: "#070b14",
+                                  color: agentColor,
+                                  border: `1px solid ${agentColor}`,
+                                  padding: "3px 6px",
+                                  width: "100%",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {!agents.find((a) => a.id === t.agent_id) && (
+                                  <option value={t.agent_id}>{t.agent_id}</option>
+                                )}
+                                {agents.map((a) => (
+                                  <option key={a.id} value={a.id}>{a.id}</option>
+                                ))}
+                              </select>
+                              <select
+                                value={providerOverrides[effectiveAgentId] ?? ""}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  const next = { ...providerOverrides };
+                                  if (v) next[effectiveAgentId] = v; else delete next[effectiveAgentId];
+                                  onProviderOverrideChange?.(next);
+                                }}
+                                style={{
+                                  fontFamily: "'Press Start 2P', monospace",
+                                  fontSize: 6,
+                                  background: "#070b14",
+                                  color: "#4a6fa5",
+                                  border: "1px solid #1a2a4a",
+                                  padding: "2px 6px",
+                                  width: "100%",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <option value="">DEFAULT PROVIDER</option>
+                                {KNOWN_PROVIDERS.map((p) => (
+                                  <option key={p} value={p}>{p.toUpperCase()}</option>
+                                ))}
+                              </select>
+                              {mismatch && (
+                                <div style={{ fontSize: 7, color: "#ffb300" }}>⚠ ABILITY MISMATCH</div>
+                              )}
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                fontSize: 7,
+                                color: agentColor,
+                                padding: "3px 6px",
+                                background: "#070b14",
+                                border: `1px solid ${unknown ? "#ffb300" : agentColor}44`,
+                                display: "inline-block",
+                              }}
                             >
-                              ⚠
-                            </span>
+                              {t.agent_id}{unknown && " ⚠"}
+                            </div>
+                          )}
+                          {t.depends_on.length > 0 && (
+                            <div style={{ fontSize: 7, color: "#4a6fa5", marginTop: 4 }}>
+                              ← {t.depends_on.join(", ")}
+                            </div>
                           )}
                         </div>
-                      ) : (
-                        <span
-                          className={cn(
-                            "rounded-md px-2 py-0.5 font-mono",
-                            unknown
-                              ? "bg-amber-100 text-amber-800"
-                              : "bg-slate-100 text-slate-700",
-                          )}
-                          title={
-                            unknown ? "Agent not in loaded registry" : undefined
-                          }
-                        >
-                          {t.agent_id}
-                          {unknown && " ⚠"}
-                        </span>
-                      )}
-                      {t.depends_on.length > 0 && (
-                        <span className="text-slate-500">
-                          ← {t.depends_on.join(", ")}
-                        </span>
+                        {/* Mini spidergraph */}
+                        {abilities && Object.keys(abilities).length >= 3 && (
+                          <SpiderGraph abilities={abilities} size={70} color={agentColor} />
+                        )}
+                      </div>
+
+                      {t.deliverables.length > 0 && (
+                        <ul style={{ paddingLeft: 12 }}>
+                          {t.deliverables.map((d) => (
+                            <li key={d} style={{ fontFamily: "monospace", fontSize: 8, color: "#4a6fa5", listStyle: "none" }}>
+                              <span style={{ color: "#ffd700" }}>▸ </span>
+                              <code style={{ color: "#34d399" }}>{d}</code>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </div>
-                    {t.deliverables.length > 0 && (
-                      <ul className="mt-2 list-disc pl-5 text-xs text-slate-600">
-                        {t.deliverables.map((d) => (
-                          <li key={d}>
-                            <code>{d}</code>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </article>
+                  </div>
                 );
               })}
             </div>

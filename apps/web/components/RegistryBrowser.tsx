@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
 import {
   fetchRegistry,
   installAgent,
@@ -11,7 +10,6 @@ import {
 } from "@/lib/api";
 
 interface RegistryBrowserProps {
-  /** Already-loaded agents so we can show "Installed" badges. */
   installedAgents?: AgentInfo[];
 }
 
@@ -39,7 +37,6 @@ export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) 
       setInstallStatus((prev) => ({ ...prev, [agentId]: "success" }));
     } catch (err) {
       setInstallStatus((prev) => ({ ...prev, [agentId]: "error" }));
-      console.error("install failed", err);
     } finally {
       setInstalling(null);
     }
@@ -47,35 +44,34 @@ export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) 
 
   if (loading) {
     return (
-      <div className="py-4 text-center text-sm text-slate-500">
-        Loading community registry...
+      <div style={{ fontSize: 8, color: "#4fc3f7", padding: "16px 0", textAlign: "center" }}>
+        <span className="cursor-blink">█</span> LOADING REGISTRY…
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-        Failed to load registry: {error}
+      <div style={{ fontSize: 8, color: "#ef5350", padding: 8, border: "1px solid #ef5350" }}>
+        ⚠ FAILED TO LOAD REGISTRY: {error}
       </div>
     );
   }
 
   if (!index || index.agents.length === 0) {
     return (
-      <div className="py-4 text-center text-sm text-slate-500">
-        No agents in the registry yet.
+      <div style={{ fontSize: 8, color: "#4a6fa5", padding: "16px 0", textAlign: "center" }}>
+        NO AGENTS IN REGISTRY.
       </div>
     );
   }
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-500">
-        Registry v{index.version} &mdash; {index.agents.length} agent
-        {index.agents.length !== 1 ? "s" : ""}
-      </p>
-      <ul className="divide-y divide-slate-100">
+      <div style={{ fontSize: 7, color: "#4a6fa5", letterSpacing: "0.08em" }}>
+        REGISTRY v{index.version} — {index.agents.length} AGENT{index.agents.length !== 1 ? "S" : ""}
+      </div>
+      <ul style={{ borderTop: "1px solid #1a2a4a" }}>
         {index.agents.map((agent) => (
           <RegistryAgentRow
             key={agent.id}
@@ -99,43 +95,61 @@ interface RowProps {
   onInstall: () => void;
 }
 
-function RegistryAgentRow({
-  agent,
-  isInstalled,
-  installStatus,
-  installing,
-  onInstall,
-}: RowProps) {
-  const COST_COLOR: Record<string, string> = {
-    cheap: "text-emerald-700 bg-emerald-50",
-    standard: "text-blue-700 bg-blue-50",
-    premium: "text-purple-700 bg-purple-50",
-    local: "text-slate-600 bg-slate-100",
+function RegistryAgentRow({ agent, isInstalled, installStatus, installing, onInstall }: RowProps) {
+  const COST_COLORS: Record<string, string> = {
+    cheap:    "#66bb6a",
+    standard: "#4fc3f7",
+    premium:  "#818cf8",
+    local:    "#94a3b8",
   };
+  const color = COST_COLORS[agent.cost_tier] ?? "#94a3b8";
 
   return (
-    <li className="flex items-start justify-between gap-3 py-3">
+    <li
+      className="flex items-start justify-between gap-3 py-3"
+      style={{ borderBottom: "1px solid #1a2a4a" }}
+    >
       <div className="flex-1 space-y-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-medium text-sm text-slate-900">{agent.name}</span>
-          <span className="text-xs text-slate-400">v{agent.version}</span>
-          <span className="text-xs text-slate-400">by {agent.author}</span>
+          <span style={{ fontSize: 8, color: "#e2e8f0" }}>{agent.name}</span>
+          <span style={{ fontSize: 7, color: "#4a6fa5" }}>v{agent.version}</span>
+          <span style={{ fontSize: 7, color: "#4a6fa5" }}>by {agent.author}</span>
           <span
-            className={cn(
-              "rounded-full px-2 py-0.5 text-xs font-medium",
-              COST_COLOR[agent.cost_tier] ?? "text-slate-600 bg-slate-100",
-            )}
+            style={{
+              fontSize: 7,
+              color,
+              border: `1px solid ${color}`,
+              padding: "1px 6px",
+              background: "#070b14",
+            }}
           >
-            {agent.cost_tier}
+            {agent.cost_tier.toUpperCase()}
           </span>
         </div>
-        <p className="text-xs text-slate-500 truncate">{agent.description}</p>
+        <p
+          style={{
+            fontFamily: "'VT323', monospace",
+            fontSize: 14,
+            color: "#94a3b8",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {agent.description}
+        </p>
         {agent.tags.length > 0 && (
           <div className="flex gap-1 flex-wrap">
             {agent.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500"
+                style={{
+                  fontSize: 7,
+                  color: "#4a6fa5",
+                  border: "1px solid #1a2a4a",
+                  padding: "1px 5px",
+                  background: "#070b14",
+                }}
               >
                 {tag}
               </span>
@@ -143,27 +157,31 @@ function RegistryAgentRow({
           </div>
         )}
         {installStatus === "error" && (
-          <p className="text-xs text-red-600">Install failed — check console for details.</p>
+          <p style={{ fontSize: 7, color: "#ef5350" }}>⚠ INSTALL FAILED</p>
         )}
       </div>
 
       <div className="shrink-0">
         {isInstalled ? (
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-            Installed
+          <span
+            style={{
+              fontSize: 7,
+              color: "#66bb6a",
+              border: "1px solid #66bb6a",
+              padding: "2px 8px",
+              background: "#0a1a0a",
+            }}
+          >
+            ✓ INSTALLED
           </span>
         ) : (
           <button
             onClick={onInstall}
             disabled={installing}
-            className={cn(
-              "rounded px-3 py-1 text-xs font-medium transition-colors",
-              installing
-                ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                : "bg-blue-600 text-white hover:bg-blue-700",
-            )}
+            className="btn-pixel"
+            style={{ fontSize: 7 }}
           >
-            {installing ? "Installing..." : "Install"}
+            {installing ? "…" : "INSTALL"}
           </button>
         )}
       </div>
