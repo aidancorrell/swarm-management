@@ -257,6 +257,29 @@ One YAML file per agent in `packages/agents/builtin/`.
 
 ## Phase 4 — Community moat ✅ COMPLETE (P4.E VS Code extension deferred)
 
+---
+
+## Phase 5 — Demo → Usable ✅ COMPLETE
+
+**Goal:** Close the gaps between "working demo" and "something you'd actually hand to a colleague."
+
+### Deliverables
+
+1. Fix registry install runtime crash (`.register()` → `.add()`).
+2. `pr_url` field on `JobRun` — stored in DB, returned in API response, wired in both job endpoints.
+3. Docker sandbox hardened: Node.js 20 + pnpm in image, `make sandbox` build target, skip-guarded tests.
+4. API key auth middleware (`API_KEY` env var, off by default) + `SettingsPanel` in web UI.
+5. Registry browser falls back to 7 builtin agents when remote URL unreachable.
+
+### Acceptance criteria
+
+- `POST /registry/install` no longer crashes — ✅
+- Completed job with `open_pr=True` includes `pr_url` — ✅
+- `make sandbox` documents the one-liner to enable docker mode — ✅
+- `API_KEY=secret` returns 401 for requests without the key; `/health` always exempt — ✅
+- Registry browser shows builtin agents even when registry URL 404s — ✅
+- 182 tests passing, 2 skipped (docker tests — skip until `make sandbox` run) — ✅
+
 **Goal:** Anyone can define and publish their own agents. This is the killer OSS feature.
 
 ### Deliverables
