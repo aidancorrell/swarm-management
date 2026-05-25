@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { PromptForm } from "@/components/PromptForm";
 import { RepoSelector } from "@/components/RepoSelector";
 import { RegistryBrowser } from "@/components/RegistryBrowser";
+import { SettingsPanel } from "@/components/SettingsPanel";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
@@ -239,11 +240,16 @@ export default function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 p-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
-        <p className="text-sm text-slate-500">
-          Prompt → <code>architect</code> spec → <code>planner</code> DAG →
-          execute with real-time progress.
-        </p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">swarm</h1>
+            <p className="text-sm text-slate-500">
+              Prompt → <code>architect</code> spec → <code>planner</code> DAG →
+              execute with real-time progress.
+            </p>
+          </div>
+          <SettingsPanel />
+        </div>
         <Stepper current={step} />
       </header>
 

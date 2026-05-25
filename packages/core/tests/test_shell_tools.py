@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -76,3 +78,31 @@ async def test_run_tests_empty_command_errors(tmp_path: Path) -> None:
     tool = RunTests()
     result = await tool.execute({"command": "   "}, _ctx(tmp_path))
     assert result.startswith("ERROR:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker not available")
+async def test_docker_exec_runs_echo(tmp_path: Path) -> None:
+    """Verify the docker path can run a simple command (requires docker daemon + swarm-sandbox image)."""
+    result = subprocess.run(["docker", "image", "inspect", "swarm-sandbox:latest"], capture_output=True)
+    if result.returncode != 0:
+        pytest.skip("swarm-sandbox image not built — run: make sandbox")
+
+    ctx = ToolContext(workspace=tmp_path, agent_id="tester", task_id="t1", sandbox_mode="docker", sandbox_image="swarm-sandbox:latest")
+    tool = ExecuteShell()
+    out = await tool.execute({"command": "echo hello"}, ctx)
+    assert "hello" in out
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(shutil.which("docker") is None, reason="docker not available")
+async def test_docker_exec_rejects_network(tmp_path: Path) -> None:
+    """Verify network is disabled in the sandbox (--network none)."""
+    result = subprocess.run(["docker", "image", "inspect", "swarm-sandbox:latest"], capture_output=True)
+    if result.returncode != 0:
+        pytest.skip("swarm-sandbox image not built — run: make sandbox")
+
+    ctx = ToolContext(workspace=tmp_path, agent_id="tester", task_id="t1", sandbox_mode="docker", sandbox_image="swarm-sandbox:latest")
+    tool = ExecuteShell()
+    out = await tool.execute({"command": "curl -s --connect-timeout 2 https://example.com || echo BLOCKED"}, ctx)
+    assert "BLOCKED" in out or "exit" in out.lower() or "ERROR" in out

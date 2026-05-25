@@ -30,6 +30,7 @@ class JobRecord(Base):
     plan_json: Mapped[str] = mapped_column(Text)  # Plan.model_dump_json()
     spec: Mapped[str] = mapped_column(Text)
     job_json: Mapped[str] = mapped_column(Text)  # JobRun.model_dump_json()
+    pr_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     done: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

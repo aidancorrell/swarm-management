@@ -10,8 +10,6 @@
 # Network is disabled so agents can't make outbound calls during execution.
 # Build with: docker build -t swarm-sandbox:latest docker/sandbox/
 #
-# Phase 1: Python projects only. Node/Go/Rust support in Phase 2.
-
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,6 +18,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         make \
         curl \
     && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/* \
+    && corepack enable \
+    && corepack prepare pnpm@latest --activate
 
 # uv for fast Python dependency installation inside the sandbox.
 RUN pip install --no-cache-dir uv

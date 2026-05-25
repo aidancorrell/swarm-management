@@ -129,9 +129,6 @@ async def _docker_exec(command: str, context: ToolContext, timeout: float) -> st
         verdict = "[PASSED]" if rc == 0 else "[FAILED]"
         return f"{text}\n{verdict} exit code: {rc}"
     except FileNotFoundError:
-        return (
-            "ERROR: 'docker' not found. "
-            "Set SANDBOX_MODE=direct for local development without Docker."
-        )
+        return "ERROR: Docker not found. Install Docker and build the sandbox image with: make sandbox"
     except Exception as e:
         return f"ERROR: {type(e).__name__}: {e}"

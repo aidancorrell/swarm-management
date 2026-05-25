@@ -21,6 +21,30 @@ from ..logging import get_logger
 router = APIRouter(prefix="/registry", tags=["registry"])
 log = get_logger(__name__)
 
+
+def _builtin_registry_index(request: Request) -> dict[str, Any]:
+    """Return builtin agents formatted as a registry index (fallback when remote unavailable)."""
+    registry = getattr(request.app.state, "agent_registry", None)
+    if not registry:
+        return {"version": "builtin", "agents": []}
+    agents = []
+    for agent in registry.list():
+        agents.append(
+            {
+                "id": agent.id,
+                "name": agent.name,
+                "description": agent.description,
+                "version": agent.version,
+                "author": "builtin",
+                "tags": agent.tags,
+                "cost_tier": agent.cost_tier,
+                "yaml_url": None,
+                "prompt_urls": None,
+                "installed": True,
+            }
+        )
+    return {"version": "builtin", "agents": agents}
+
 # ---------------------------------------------------------------------------
 # In-memory cache (60 s TTL)
 # ---------------------------------------------------------------------------
@@ -94,9 +118,17 @@ class InstallRequest(BaseModel):
 
 
 @router.get("")
-async def get_registry() -> dict[str, Any]:
-    """Return the community agent index."""
-    index = await _fetch_registry_index()
+async def get_registry(request: Request) -> dict[str, Any]:
+    """Return the community agent index, falling back to builtin agents when remote is unreachable."""
+    try:
+        index = await _fetch_registry_index()
+    except HTTPException:
+        log.warning("registry.fetch.failed", fallback="builtins")
+        return _builtin_registry_index(request)
+
+    if not index.get("agents"):
+        return _builtin_registry_index(request)
+
     return index
 
 
@@ -174,7 +206,7 @@ async def install_agent(body: InstallRequest, request: Request) -> dict[str, Any
                 # Register each community agent (skip duplicates silently).
                 try:
                     source_path = community_registry.source(agent.id)
-                    new_registry.register(agent, source=source_path)
+                    new_registry.add(agent, source=source_path)
                 except Exception:
                     pass
         request.app.state.agent_registry = new_registry

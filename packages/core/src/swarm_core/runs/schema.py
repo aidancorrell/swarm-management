@@ -72,6 +72,8 @@ class JobRun(BaseModel):
     workspace: str | None = None
     # Top-level error if the orchestrator itself failed (vs. a task failing).
     error: str | None = None
+    # GitHub PR URL, set when the job was started with open_pr=True.
+    pr_url: str | None = None
 
     def is_terminal(self) -> bool:
         return self.status in {

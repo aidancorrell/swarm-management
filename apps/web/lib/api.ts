@@ -14,6 +14,15 @@ export const API_URL =
   (typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL) ||
   "http://localhost:8000";
 
+function apiHeaders(extra?: Record<string, string>): Record<string, string> {
+  const key = typeof window !== "undefined" ? localStorage.getItem("swarm_api_key") : null;
+  return {
+    "Content-Type": "application/json",
+    ...(key ? { "X-API-Key": key } : {}),
+    ...extra,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Agents
 // ---------------------------------------------------------------------------
@@ -28,7 +37,7 @@ export interface AgentSummary {
 }
 
 export async function listAgents(): Promise<AgentSummary[]> {
-  const res = await fetch(`${API_URL}/agents`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/agents`, { cache: "no-store", headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();
 }
@@ -53,7 +62,7 @@ export interface AgentInfo {
 }
 
 export async function fetchAgents(): Promise<AgentInfo[]> {
-  const res = await fetch(`${API_URL}/agents`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/agents`, { cache: "no-store", headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();
 }
@@ -104,7 +113,7 @@ export async function validatePlan(
 ): Promise<ValidatedPlanResponse> {
   const res = await fetch(`${API_URL}/plans/validate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({
       dag,
       spec: options.spec ?? null,
@@ -182,7 +191,7 @@ export async function startJob(
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({
       plan,
       spec,
@@ -200,7 +209,7 @@ export async function startJob(
 }
 
 export async function getJob(jobId: string): Promise<JobRun> {
-  const res = await fetch(`${API_URL}/jobs/${jobId}`);
+  const res = await fetch(`${API_URL}/jobs/${jobId}`, { headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res.json();
 }
@@ -210,7 +219,7 @@ export async function* streamJobEvents(
   options: { signal?: AbortSignal } = {},
 ): AsyncGenerator<JobRun, void, void> {
   const res = await fetch(`${API_URL}/jobs/${jobId}/events`, {
-    headers: { Accept: "text/event-stream" },
+    headers: apiHeaders({ Accept: "text/event-stream" }),
     signal: options.signal,
   });
   if (!res.ok || !res.body) {
@@ -257,7 +266,7 @@ export function downloadJobUrl(jobId: string): string {
 }
 
 export async function listJobs(): Promise<JobRun[]> {
-  const res = await fetch(`${API_URL}/jobs`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/jobs`, { cache: "no-store", headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res.json();
 }
@@ -280,7 +289,7 @@ export interface RepoInfo {
 }
 
 export async function listRepos(): Promise<RepoInfo[]> {
-  const res = await fetch(`${API_URL}/repos`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/repos`, { cache: "no-store", headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res.json();
 }
@@ -288,7 +297,7 @@ export async function listRepos(): Promise<RepoInfo[]> {
 export async function ingestRepo(path: string): Promise<RepoInfo> {
   const res = await fetch(`${API_URL}/repos`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({ path }),
   });
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
@@ -323,7 +332,7 @@ export async function estimateCost(
 ): Promise<CostEstimate> {
   const res = await fetch(`${API_URL}/estimate`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({ plan, max_tokens_per_task: maxTokensPerTask }),
   });
   if (!res.ok) throw new Error(`API ${res.status}`);
@@ -352,7 +361,7 @@ export interface RegistryIndex {
 }
 
 export async function fetchRegistry(): Promise<RegistryIndex> {
-  const res = await fetch(`${API_URL}/registry`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/registry`, { cache: "no-store", headers: apiHeaders() });
   if (!res.ok) throw new Error(`API ${res.status}`);
   return res.json();
 }
@@ -360,7 +369,7 @@ export async function fetchRegistry(): Promise<RegistryIndex> {
 export async function installAgent(agentId: string): Promise<AgentInfo> {
   const res = await fetch(`${API_URL}/registry/install`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({ agent_id: agentId }),
   });
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
@@ -374,7 +383,7 @@ export async function installAgent(agentId: string): Promise<AgentInfo> {
 export async function runJob(plan: Plan, spec: string): Promise<JobRun> {
   const res = await fetch(`${API_URL}/jobs/run`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({ plan, spec }),
   });
   if (!res.ok) {
@@ -395,7 +404,7 @@ export async function* streamAgentRun(
 ): AsyncGenerator<string, void, void> {
   const res = await fetch(`${API_URL}/agents/${agentId}/run`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: apiHeaders(),
     body: JSON.stringify({ prompt, max_tokens: options.maxTokens ?? 8192 }),
     signal: options.signal,
   });

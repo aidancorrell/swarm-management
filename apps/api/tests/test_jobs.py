@@ -352,6 +352,53 @@ def test_job_with_open_pr_false_does_not_crash(
     assert res.status_code == 202
 
 
+def test_open_pr_sets_pr_url_on_job(
+    job_client: TestClient, fake_chat: FakeChatClient
+) -> None:
+    """When open_pr=True and push_branch_and_open_pr succeeds, pr_url is stored in the JobRun."""
+    from unittest.mock import AsyncMock, patch
+
+    fake_chat.queue(
+        ChatResponse(
+            content=[ChatContentBlock(type="text", text="done")],
+            stop_reason="end_turn",
+        )
+    )
+
+    import time
+    from unittest.mock import MagicMock
+
+    fake_pr_url = "https://github.com/owner/repo/pull/42"
+    fake_repo = MagicMock()
+    fake_repo.url = "https://github.com/owner/repo"
+
+    with (
+        patch("swarm_api.github.push_branch_and_open_pr", new=AsyncMock(return_value=fake_pr_url)),
+        patch("swarm_api.routes.jobs._repo_store.get_repo", return_value=fake_repo),
+    ):
+        res = job_client.post(
+            "/jobs",
+            json={
+                "plan": _plan("p-pr-url"),
+                "spec": "# Spec",
+                "open_pr": True,
+                "pr_title": "Add feature",
+                "repo_id": "r1",
+            },
+        )
+        assert res.status_code == 202
+        job_id = res.json()["job_id"]
+
+        # Poll until terminal (background task runs in TestClient's event loop).
+        for _ in range(20):
+            state = job_client.get(f"/jobs/{job_id}").json()
+            if state["status"] in {"completed", "failed"}:
+                break
+            time.sleep(0.05)
+
+    assert state["pr_url"] == fake_pr_url
+
+
 def test_list_jobs_returns_all(
     job_client: TestClient, fake_chat: FakeChatClient
 ) -> None:

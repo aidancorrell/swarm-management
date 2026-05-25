@@ -39,14 +39,36 @@ def test_registry_fetch_returns_agents(client: TestClient) -> None:
     assert data["version"] == "1"
 
 
-def test_registry_fetch_empty(client: TestClient) -> None:
+def test_registry_fetch_empty_falls_back_to_builtins(client: TestClient) -> None:
+    """When the remote registry is empty, fallback returns the 7 builtin agents."""
     with patch(
         "swarm_api.routes.registry._fetch_registry_index",
         new=AsyncMock(return_value=_EMPTY_INDEX),
     ):
         res = client.get("/registry")
     assert res.status_code == 200
-    assert res.json()["agents"] == []
+    data = res.json()
+    assert data["version"] == "builtin"
+    assert len(data["agents"]) == 7
+    ids = {a["id"] for a in data["agents"]}
+    assert "architect" in ids
+    assert "planner" in ids
+    assert all(a["installed"] is True for a in data["agents"])
+
+
+def test_registry_fetch_error_falls_back_to_builtins(client: TestClient) -> None:
+    """When the remote registry is unreachable, fallback returns builtin agents."""
+    from fastapi import HTTPException as FastAPIHTTPException
+
+    with patch(
+        "swarm_api.routes.registry._fetch_registry_index",
+        new=AsyncMock(side_effect=FastAPIHTTPException(status_code=503, detail="unreachable")),
+    ):
+        res = client.get("/registry")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["version"] == "builtin"
+    assert len(data["agents"]) >= 7
 
 
 def test_registry_install_unknown_agent(client: TestClient) -> None:

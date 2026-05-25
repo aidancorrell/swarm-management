@@ -16,6 +16,7 @@ from . import store as _store_mod
 from .config import get_settings
 from .db import Base, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
+from .middleware import ApiKeyMiddleware
 from .routes import agents, estimate, health, jobs, plans, registry, repos
 
 
@@ -170,6 +171,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(ApiKeyMiddleware)
 
     app.include_router(health.router)
     app.include_router(agents.router)
