@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { PromptForm } from "@/components/PromptForm";
 import { RepoSelector } from "@/components/RepoSelector";
+import { RegistryBrowser } from "@/components/RegistryBrowser";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
@@ -46,6 +47,7 @@ export default function Home() {
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
   const [ingestingRepo, setIngestingRepo] = useState(false);
   const [openPr, setOpenPr] = useState(false);
+  const [showRegistry, setShowRegistry] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -300,6 +302,23 @@ export default function Home() {
 
       {step === "prompt" && history.length > 0 && (
         <JobHistory jobs={history} />
+      )}
+
+      {step === "prompt" && (
+        <section className="rounded-md border border-slate-200 bg-white">
+          <button
+            onClick={() => setShowRegistry((v) => !v)}
+            className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <span>Browse community agents</span>
+            <span className="text-slate-400 select-none">{showRegistry ? "↑" : "↓"}</span>
+          </button>
+          {showRegistry && (
+            <div className="border-t border-slate-100 px-4 py-3">
+              <RegistryBrowser installedAgents={agents} />
+            </div>
+          )}
+        </section>
       )}
     </main>
   );

@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "structlog>=24.4",
     "swarm-core",
+    "swarm-sdk",
     "openai>=1.0",
     "google-genai>=1.0",
     "sqlalchemy[asyncio]>=2.0",

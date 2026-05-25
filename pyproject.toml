@@ -5,11 +5,13 @@ description = "Open-source autonomous coding platform (working title: swarm mana
 requires-python = ">=3.12,<3.13"
 
 [tool.uv.workspace]
-members = ["apps/api", "packages/core"]
+members = ["apps/api", "packages/core", "packages/sdk", "packages/cli"]
 
 [tool.uv.sources]
 swarm-core = { workspace = true }
 swarm-api = { workspace = true }
+swarm-sdk = { workspace = true }
+swarm-cli = { workspace = true }
 
 [dependency-groups]
 dev = ["ruff>=0.7"]
@@ -27,5 +29,5 @@ ignore = ["E501", "B008"]
 
 [tool.pytest.ini_options]
 addopts = "-ra -q --import-mode=importlib"
-testpaths = ["apps/api/tests", "packages/core/tests"]
+testpaths = ["apps/api/tests", "packages/core/tests", "packages/sdk/tests", "packages/cli/tests"]
 asyncio_mode = "auto"

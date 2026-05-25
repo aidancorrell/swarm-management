@@ -16,7 +16,7 @@ from . import store as _store_mod
 from .config import get_settings
 from .db import Base, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
-from .routes import agents, estimate, health, jobs, plans, repos
+from .routes import agents, estimate, health, jobs, plans, registry, repos
 
 
 async def _resume_incomplete_jobs(app: FastAPI) -> None:
@@ -177,6 +177,7 @@ def create_app() -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(estimate.router)
     app.include_router(repos.router)
+    app.include_router(registry.router)
 
     return app
 

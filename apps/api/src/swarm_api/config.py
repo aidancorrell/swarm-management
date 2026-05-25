@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     sandbox_mode: str = Field(default="direct", alias="SANDBOX_MODE")
     sandbox_image: str = Field(default="swarm-sandbox:latest", alias="SANDBOX_IMAGE")
     github_token: str = Field(default="", alias="GITHUB_TOKEN")
+    registry_url: str = Field(
+        default="https://raw.githubusercontent.com/aidancorrell/swarm-agent-registry/main/index.json",
+        alias="REGISTRY_URL",
+    )
 
 
 @lru_cache

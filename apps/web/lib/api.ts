@@ -331,6 +331,43 @@ export async function estimateCost(
 }
 
 // ---------------------------------------------------------------------------
+// Community Registry (Phase 4 P4.B / P4.D)
+// ---------------------------------------------------------------------------
+
+export interface RegistryAgent {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  author: string;
+  tags: string[];
+  cost_tier: string;
+  yaml_url?: string;
+  prompt_urls?: Record<string, string>;
+}
+
+export interface RegistryIndex {
+  version: string;
+  agents: RegistryAgent[];
+}
+
+export async function fetchRegistry(): Promise<RegistryIndex> {
+  const res = await fetch(`${API_URL}/registry`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+export async function installAgent(agentId: string): Promise<AgentInfo> {
+  const res = await fetch(`${API_URL}/registry/install`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ agent_id: agentId }),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+// ---------------------------------------------------------------------------
 // Jobs — legacy synchronous endpoint (kept for reference)
 // ---------------------------------------------------------------------------
 
