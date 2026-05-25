@@ -54,6 +54,9 @@ class TaskRun(BaseModel):
     # How many LLM turns the agent used (1..max_iterations).
     iterations: int = 0
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    # Live status label updated by the runtime on each tool call ("writing files", etc.)
+    # Cleared to None when the task finishes.
+    current_action: str | None = None
 
 
 class JobRun(BaseModel):

@@ -169,6 +169,11 @@ class Orchestrator:
         )
 
         provider_override = (agent_provider_overrides or {}).get(task.agent_id)
+
+        async def _on_tool(tool_name: str) -> None:
+            tr.current_action = _TOOL_ACTION.get(tool_name, tool_name.replace("_", " "))
+            await _emit(on_event, job)
+
         try:
             result = await self._runtime.run(
                 agent,
@@ -177,6 +182,7 @@ class Orchestrator:
                 context=context,
                 max_tokens=max_tokens,
                 provider_override=provider_override,
+                on_tool_call=_on_tool,
             )
             tr.output = result.output
             tr.iterations = result.iterations
@@ -192,6 +198,7 @@ class Orchestrator:
             tr.status = TaskStatus.FAILED
             tr.error = f"{type(e).__name__}: {e}"
         finally:
+            tr.current_action = None
             tr.finished_at = datetime.now(UTC)
             await _emit(on_event, job)
 
@@ -305,3 +312,13 @@ async def _emit(cb: EventCallback | None, job: JobRun) -> None:
     if cb is None:
         return
     await cb(job.model_copy(deep=True))
+
+
+_TOOL_ACTION: dict[str, str] = {
+    "write_file": "writing files",
+    "read_file": "reading code",
+    "list_files": "scanning workspace",
+    "execute_shell": "running commands",
+    "run_tests": "running tests",
+    "code_search": "searching codebase",
+}

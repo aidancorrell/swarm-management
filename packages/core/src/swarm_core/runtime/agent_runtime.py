@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -70,6 +71,7 @@ class AgentRuntime:
         context: ToolContext,
         max_tokens: int = 8192,
         provider_override: str | None = None,
+        on_tool_call: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         chat_client = self._get_chat_client(agent, provider_override)
         schemas = self._tools.anthropic_schemas(agent.tools) if agent.tools else None
@@ -110,6 +112,8 @@ class AgentRuntime:
             for block in content_blocks:
                 if block.type != "tool_use":
                     continue
+                if on_tool_call is not None:
+                    await on_tool_call(block.name)
                 tool = self._tools.get(block.name)
                 start = time.monotonic()
                 if tool is None:
