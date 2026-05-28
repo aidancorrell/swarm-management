@@ -18,7 +18,17 @@ from .db import Base, ensure_solo_tenancy, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
 from .middleware import ApiKeyMiddleware
 from .observability import RequestIdMiddleware, init_sentry
-from .routes import agents, estimate, health, jobs, plans, registry, repos, secrets
+from .routes import (
+    agents,
+    estimate,
+    health,
+    jobs,
+    me,
+    plans,
+    registry,
+    repos,
+    secrets,
+)
 from .workspace_cleanup import run_periodic_cleanup
 
 
@@ -203,6 +213,7 @@ def create_app() -> FastAPI:
     app.include_router(repos.router)
     app.include_router(registry.router)
     app.include_router(secrets.router)
+    app.include_router(me.router)
 
     return app
 
