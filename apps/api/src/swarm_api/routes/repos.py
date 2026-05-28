@@ -29,6 +29,7 @@ log = get_logger(__name__)
 class IngestRequest(BaseModel):
     path: str | None = None  # local filesystem path
     url: str | None = None  # GitHub HTTPS URL (requires gitpython)
+    embed: bool = False  # if True, embed chunks during the ingest pass
 
 
 class RepoOut(BaseModel):
@@ -63,6 +64,7 @@ def _record_to_out(r: RepoRecord) -> RepoOut:
 async def ingest(
     req: IngestRequest,
     background_tasks: BackgroundTasks,
+    request: Request,
     ctx: AuthContext = Depends(get_auth_context),
 ) -> RepoOut:
     if not req.path and not req.url:
@@ -138,6 +140,45 @@ async def ingest(
                 symbols=len(result.symbols),
                 chunks=len(result.chunks),
             )
+
+            # Embed chunks before persisting so the column lands populated.
+            # Failure here is non-fatal: ingest still completes with empty
+            # embeddings; the user can backfill via POST /repos/{id}/embed.
+            if req.embed and result.chunks:
+                from .. import embeddings as _embeddings
+                from ..config import get_settings as _gs
+
+                settings = _gs()
+                api_key = await _embeddings.resolve_openai_key(
+                    request.app.state.session_factory,
+                    workspace_id=ctx.workspace_id,
+                    fallback_env_key=settings.openai_api_key,
+                    master_key=settings.secrets_master_key,
+                )
+                if api_key:
+                    try:
+                        texts = [c["content"] for c in result.chunks]
+                        vectors = await _embeddings.embed_texts(
+                            texts, api_key=api_key
+                        )
+                        for c, v in zip(result.chunks, vectors, strict=True):
+                            c["embedding"] = v
+                        log.info(
+                            "repo.ingest.embedded",
+                            repo_id=repo_id,
+                            chunks=len(vectors),
+                        )
+                    except _embeddings.EmbeddingError as exc:
+                        log.warning(
+                            "repo.ingest.embed_failed",
+                            repo_id=repo_id,
+                            error=str(exc),
+                        )
+                else:
+                    log.info(
+                        "repo.ingest.embed_skipped_no_key",
+                        repo_id=repo_id,
+                    )
 
             await _repo_store.persist_symbols_and_chunks(result.symbols, result.chunks)
 

@@ -357,11 +357,23 @@ export async function listRepos(): Promise<RepoInfo[]> {
   return res.json();
 }
 
-export async function ingestRepo(path: string): Promise<RepoInfo> {
+export async function ingestRepo(
+  path: string,
+  options: { embed?: boolean } = {},
+): Promise<RepoInfo> {
   const res = await fetch(`${API_URL}/repos`, {
     method: "POST",
     headers: await apiHeaders(),
-    body: JSON.stringify({ path }),
+    body: JSON.stringify({ path, embed: options.embed ?? false }),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
+  return res.json();
+}
+
+export async function embedRepo(repoId: string): Promise<{ embedded: number }> {
+  const res = await fetch(`${API_URL}/repos/${repoId}/embed`, {
+    method: "POST",
+    headers: await apiHeaders(),
   });
   if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`);
   return res.json();

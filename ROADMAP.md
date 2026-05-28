@@ -302,19 +302,16 @@ values.
      polish: post a "working on it" comment as soon as the webhook
      handler fires.
 
-### C1-followup — Auto-embed on ingest
-- Embedding helper module + cosine search + `POST /repos/{id}/embed`
-  backfill route now exist. To make this the default behavior:
-  1. Add an `embed_on_ingest: bool = False` flag to the repos ingest
-     route (default off because it costs money + needs an OpenAI key).
-  2. When `True`, the background ingest task calls `embed_texts` on
-     each chunk batch before persisting and stores the result in the
-     same write.
-  3. The frontend ingest form should expose this as a checkbox with
-     a short cost-warning tooltip.
-- Once auto-embed is on, drop the `semantic=true` query param from
-  /repos/{id}/search and pick the path automatically based on whether
-  any chunk in the repo has a non-null embedding.
+### C1-followup — Drop the `semantic=true` query param
+- Auto-embed at ingest now works (`embed=true` flag on POST /repos).
+  Once enough repos in the wild have embeddings, drop the
+  `semantic=true` query param from /repos/{id}/search and pick the
+  path automatically based on whether any chunk in the repo has a
+  non-null embedding.
+- Frontend ingest form should expose the `embed` flag as a
+  checkbox with a short cost-warning tooltip ("~$0.02 per million
+  tokens; depends on repo size"). Not yet wired in
+  `apps/web/components/RepoSelector.tsx`.
 
 ### B5-followup — Wire Check Runs into the orchestrator
 - `github_app.create_check_run(...)` and `update_check_run(...)`
