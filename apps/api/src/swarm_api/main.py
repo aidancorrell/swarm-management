@@ -25,6 +25,7 @@ from .routes import (
     jobs,
     me,
     plans,
+    provision,
     registry,
     repos,
     secrets,
@@ -214,6 +215,7 @@ def create_app() -> FastAPI:
     app.include_router(registry.router)
     app.include_router(secrets.router)
     app.include_router(me.router)
+    app.include_router(provision.router)
 
     return app
 

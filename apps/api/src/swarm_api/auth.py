@@ -112,6 +112,18 @@ async def get_auth_context(
         )
 
     session_factory = request.app.state.session_factory
+
+    # Allow the provisioning endpoint through even when the user row does
+    # not exist yet — that route's whole job is to create it.
+    if request.url.path == "/auth/provision-user":
+        return AuthContext(
+            user_id=user_id,
+            workspace_id="",
+            org_id="",
+            role="",
+            is_solo=False,
+        )
+
     async with session_factory() as session:
         user = await session.get(UserRecord, user_id)
         if user is None:

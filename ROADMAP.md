@@ -150,3 +150,72 @@ they look. Start Phase B1 early in parallel with A.
 
 **Biggest unlock:** Phase B4 (webhook → `@swarm fix this`). That's the
 moment this becomes a product instead of a tool.
+
+---
+
+## Follow-ups left by stubs (USER ACTION REQUIRED)
+
+Things scaffolded during A1 step 3 that need real values / decisions
+before production. Each one is fine as-is for local dev with stub
+values.
+
+### A1.3-followup-1 — Register a real GitHub OAuth App
+- Visit https://github.com/settings/applications/new
+- Homepage URL: your deployed origin (e.g. `https://swarm.example.com`)
+- Authorization callback URL:
+  `https://<origin>/api/auth/callback/github` (and
+  `http://localhost:3000/api/auth/callback/github` for local dev)
+- Copy the Client ID + generated Client Secret into the env vars
+  `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`.
+- The stub values shipped with the scaffold are placeholders and will
+  return "Invalid client" if someone tries to sign in.
+
+### A1.3-followup-2 — Generate a real `AUTH_SECRET` for production
+- Local dev placeholder is committed in `.env.example`, but production
+  must use a long random string. Generate one with:
+  `openssl rand -base64 48`
+- It must match between the Next.js process (Auth.js signs with it)
+  and the FastAPI process (decodes with it).
+
+### A1.3-followup-3 — `/api/auth/swarm-token` rate limiting
+- The route that mints API JWTs from Auth.js sessions has no rate limit
+  yet. Add one (or run behind Cloudflare/nginx) before opening signups.
+
+### A1.3-followup-4 — User-provisioning on first sign-in
+- The Next.js OAuth callback currently relies on the backend already
+  having a UserRecord row. We don't yet have an endpoint that idempotently
+  creates `(user, personal org, default workspace, membership)` from a
+  GitHub identity. Add one before A1 step 3 leaves "demo" status —
+  otherwise newly-OAuth'd users hit a 403 from `/me`. Suggested name:
+  `POST /auth/provision-user` (server-to-server, called by the Next.js
+  layer with the API JWT it just minted for itself).
+
+### A1.3-followup-5 — Workspace switcher polish
+- The minimal switcher dropdown lands in the existing top bar without
+  competing with the existing Settings gear. It does not yet support
+  "create org" or "create workspace" — those land in Phase D5
+  (Settings as a real page).
+
+### A1.3-followup-6 — Drop the WorkspaceSwitcher into the UI
+- The component is built (`apps/web/components/WorkspaceSwitcher.tsx`)
+  but not yet placed inside `apps/web/app/page.tsx`. The top bar near
+  the Settings gear is the obvious spot. Adding it cleanly will
+  involve touching the 642-line monolith — happy follow-up while
+  doing Phase D6 (job timeline UI / page split).
+
+### A1.3-followup-7 — Frontend `pnpm install` is broken locally
+- Corepack on the user's Node 23 ships a stale signing key, so
+  `pnpm install` fails before any package is fetched. As a result
+  `apps/web/node_modules` is empty and the frontend has not been
+  typecheck-verified during the A1.3 scaffolding commit. Once
+  corepack is updated (`npm i -g corepack@latest`) or a standalone
+  pnpm is installed, run `pnpm install && pnpm --filter @swarm/web typecheck`
+  and address any drift between the stubbed types and the real
+  next-auth v5 signatures.
+
+### A1.3-followup-8 — Route gating
+- When `AUTH_SECRET` is set on the backend, the frontend should
+  redirect unauthenticated users to `/sign-in` instead of letting
+  the main page render and silently 401 every API call. Simplest
+  shape: a `middleware.ts` that checks for the Auth.js cookie. Add
+  this before exposing the deployment to anyone.
