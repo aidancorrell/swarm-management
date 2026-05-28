@@ -353,7 +353,9 @@ def test_job_with_open_pr_false_does_not_crash(
 
 
 def test_open_pr_sets_pr_url_on_job(
-    job_client: TestClient, fake_chat: FakeChatClient
+    job_client: TestClient,
+    fake_chat: FakeChatClient,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When open_pr=True and push_branch_and_open_pr succeeds, pr_url is stored in the JobRun."""
     from unittest.mock import AsyncMock, patch
@@ -367,6 +369,11 @@ def test_open_pr_sets_pr_url_on_job(
 
     import time
     from unittest.mock import MagicMock
+
+    # Self-host PAT fallback: with no GitHub App configured + no
+    # installation row, _resolve_github_token returns settings.github_token.
+    monkeypatch.setenv("GITHUB_TOKEN", "fake-pat-for-test")
+    get_settings.cache_clear()
 
     fake_pr_url = "https://github.com/owner/repo/pull/42"
     fake_repo = MagicMock()

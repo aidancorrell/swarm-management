@@ -39,7 +39,7 @@ def test_parse_repo_git_suffix():
 
 
 def test_push_branch_raises_without_token():
-    with pytest.raises(GitHubError, match="GITHUB_TOKEN"):
+    with pytest.raises(GitHubError, match="github_token"):
         asyncio.run(
             push_branch_and_open_pr(
                 workspace=Path("/tmp"),
