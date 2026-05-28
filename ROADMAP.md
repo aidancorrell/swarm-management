@@ -196,12 +196,11 @@ values.
   "create org" or "create workspace" — those land in Phase D5
   (Settings as a real page).
 
-### A1.3-followup-6 — Drop the WorkspaceSwitcher into the UI
-- The component is built (`apps/web/components/WorkspaceSwitcher.tsx`)
-  but not yet placed inside `apps/web/app/page.tsx`. The top bar near
-  the Settings gear is the obvious spot. Adding it cleanly will
-  involve touching the 642-line monolith — happy follow-up while
-  doing Phase D6 (job timeline UI / page split).
+### A1.3-followup-6 — Drop the WorkspaceSwitcher into the UI — DONE
+- Rendered in the top bar of `apps/web/app/page.tsx`, next to the
+  Settings gear. In solo mode it renders the workspace name as a
+  read-only chip; in multi-tenant mode it's a dropdown that triggers
+  a reload on switch so workspace-scoped data refetches cleanly.
 
 ### A1.3-followup-7 — Frontend `pnpm install` is broken locally
 - Corepack on the user's Node 23 ships a stale signing key, so

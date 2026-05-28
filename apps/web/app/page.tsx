@@ -7,6 +7,7 @@ import { PromptForm } from "@/components/PromptForm";
 import { RepoSelector } from "@/components/RepoSelector";
 import { RegistryBrowser } from "@/components/RegistryBrowser";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
@@ -448,6 +449,7 @@ export default function Home() {
                 ← NEW MISSION
               </button>
             )}
+            <WorkspaceSwitcher />
             <SettingsPanel />
           </div>
         </div>
