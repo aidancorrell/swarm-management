@@ -14,11 +14,22 @@ jobs:
         with:
           version: "0.9.18"
       - name: Sync workspace
-        run: uv sync --extra dev --all-packages
+        # `--all-extras` picks up apps/api's [dev] + [sentry] extras across
+        # the workspace; `--all-packages` makes sure swarm-cli (a workspace
+        # member that's not depended on by anyone) is also installed for
+        # its test suite to be importable.
+        run: uv sync --all-packages --all-extras
       - name: Lint
         run: uv run ruff check .
       - name: Test
         run: uv run pytest
+      - name: Migration smoke test
+        # Verify the Alembic chain applies cleanly on a fresh DB. Catches
+        # schema/model drift before it hits a Postgres deployment.
+        working-directory: apps/api
+        env:
+          DATABASE_URL: "sqlite+aiosqlite:///ci_migration_test.db"
+        run: uv run --package swarm-api alembic upgrade head
 
   web:
     runs-on: ubuntu-latest
@@ -35,3 +46,17 @@ jobs:
       - name: Typecheck
         working-directory: apps/web
         run: pnpm typecheck
+      - name: Lint
+        working-directory: apps/web
+        run: pnpm lint
+      - name: Build
+        working-directory: apps/web
+        # Stub env vars so next build doesn't fail validating envs at
+        # build time. The runtime values still come from real env in
+        # production.
+        env:
+          NEXT_PUBLIC_API_URL: "http://localhost:8000"
+          AUTH_SECRET: "ci-stub-secret-not-used"
+          GITHUB_OAUTH_CLIENT_ID: "stub"
+          GITHUB_OAUTH_CLIENT_SECRET: "stub"
+        run: pnpm build
