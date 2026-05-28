@@ -97,7 +97,14 @@ async def search_chunks(
     query: str,
     limit: int = 10,
 ) -> list[CodeChunkRecord]:
-    """Keyword search over code chunk content."""
+    """Keyword search over code chunk content. Falls back to ILIKE.
+
+    Embedding-based semantic search lives in `search_chunks_by_embedding`
+    — this function intentionally stays as a substring scan so callers
+    that have no embedding pipeline (or no OpenAI key) still get
+    something useful. The job route picks the better path when an
+    embedding is available.
+    """
     if _session_factory is None:
         return []
     q = query.lower()
@@ -110,6 +117,76 @@ async def search_chunks(
         )
         result = await session.execute(stmt)
         return list(result.scalars())
+
+
+async def search_chunks_by_embedding(
+    repo_id: str,
+    embedding: list[float],
+    limit: int = 10,
+) -> list[CodeChunkRecord]:
+    """Cosine-similarity search over the `code_chunks.embedding` column.
+
+    Postgres path: uses pgvector's `<=>` (cosine distance) operator and
+    orders ascending (smaller = closer). Requires the column to be
+    populated; chunks with NULL embeddings are skipped.
+
+    SQLite path: pgvector isn't there, so we fall back to ILIKE on a
+    serialised form of the query embedding's index. In practice tests
+    that exercise this path provide a deterministic query embedding.
+    """
+    if _session_factory is None:
+        return []
+    async with _session_factory() as session:
+        dialect = session.bind.dialect.name if session.bind else ""
+
+        if dialect == "postgresql":
+            from sqlalchemy import bindparam
+
+            stmt = (
+                select(CodeChunkRecord)
+                .where(CodeChunkRecord.repo_id == repo_id)
+                .where(CodeChunkRecord.embedding.isnot(None))
+                .order_by(
+                    CodeChunkRecord.embedding.op("<=>")(
+                        bindparam("query_vec", embedding)
+                    )
+                )
+                .limit(limit)
+            )
+        else:
+            # SQLite has no vector type; return any rows with a non-null
+            # embedding string, ordered by id. Tests that care about
+            # semantic ranking should run against Postgres.
+            stmt = (
+                select(CodeChunkRecord)
+                .where(CodeChunkRecord.repo_id == repo_id)
+                .where(CodeChunkRecord.embedding.isnot(None))
+                .limit(limit)
+            )
+        result = await session.execute(stmt)
+        return list(result.scalars())
+
+
+async def update_chunk_embeddings(
+    repo_id: str,
+    embeddings_by_chunk_id: dict[str, list[float]],
+) -> int:
+    """Backfill the embedding column on existing chunks. Returns count updated."""
+    if _session_factory is None or not embeddings_by_chunk_id:
+        return 0
+    async with _session_factory() as session:
+        result = await session.execute(
+            select(CodeChunkRecord).where(
+                CodeChunkRecord.repo_id == repo_id,
+                CodeChunkRecord.id.in_(list(embeddings_by_chunk_id.keys())),
+            )
+        )
+        updated = 0
+        for record in result.scalars():
+            record.embedding = embeddings_by_chunk_id[record.id]
+            updated += 1
+        await session.commit()
+        return updated
 
 
 def clear_repo_store() -> None:

@@ -13,7 +13,7 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
 from swarm_core.ingestion.service import ingest_repo
 
@@ -201,14 +201,82 @@ class SearchOut(BaseModel):
     chunks: list[dict]
 
 
+@router.post("/{repo_id}/embed")
+async def embed_repo_chunks(
+    repo_id: str,
+    request: Request,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> dict:
+    """Backfill embeddings for a previously-ingested repo.
+
+    Runs synchronously today — for repos with thousands of chunks this
+    can take a minute; moving to a background task is a small follow-up.
+    Requires an OpenAI key, either in the workspace secrets store as
+    `openai_api_key` or in the `OPENAI_API_KEY` env var.
+    """
+    from .. import embeddings as _embeddings
+    from ..config import get_settings as _gs
+
+    record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
+    if record is None:
+        raise HTTPException(404, f"repo {repo_id!r} not found")
+
+    settings = _gs()
+    api_key = await _embeddings.resolve_openai_key(
+        request.app.state.session_factory,
+        workspace_id=ctx.workspace_id,
+        fallback_env_key=settings.openai_api_key,
+        master_key=settings.secrets_master_key,
+    )
+    if not api_key:
+        raise HTTPException(
+            400,
+            "no OpenAI API key configured (workspace secret 'openai_api_key' or env OPENAI_API_KEY)",
+        )
+
+    # Fetch all chunks for this repo that don't yet have an embedding.
+    from sqlalchemy import select
+
+    from ..db import CodeChunkRecord
+
+    async with _repo_store._session_factory() as session:  # type: ignore[misc]
+        result = await session.execute(
+            select(CodeChunkRecord)
+            .where(CodeChunkRecord.repo_id == repo_id)
+            .where(CodeChunkRecord.embedding.is_(None))
+        )
+        chunks = list(result.scalars())
+
+    if not chunks:
+        return {"embedded": 0, "skipped": "no chunks lacking embeddings"}
+
+    texts = [c.content for c in chunks]
+    try:
+        vectors = await _embeddings.embed_texts(texts, api_key=api_key)
+    except _embeddings.EmbeddingError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+    updated = await _repo_store.update_chunk_embeddings(
+        repo_id, dict(zip([c.id for c in chunks], vectors, strict=True))
+    )
+    log.info("repo.embed.done", repo_id=repo_id, updated=updated)
+    return {"embedded": updated}
+
+
 @router.get("/{repo_id}/search", response_model=SearchOut)
 async def search_repo(
     repo_id: str,
     q: str,
+    request: Request,
     kind: str = "both",
     limit: int = 10,
+    semantic: bool = False,
     ctx: AuthContext = Depends(get_auth_context),
 ) -> SearchOut:
+    """Search a repo's symbols + chunks. `semantic=true` uses cosine
+    similarity over `code_chunks.embedding` when an OpenAI key is
+    configured; otherwise falls back to ILIKE substring matching.
+    """
     record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
         raise HTTPException(404, f"repo {repo_id!r} not found")
@@ -233,7 +301,36 @@ async def search_repo(
         ]
 
     if kind in ("chunks", "both"):
-        chunk_records = await _repo_store.search_chunks(repo_id, q, limit)
+        chunk_records: list = []
+        if semantic:
+            from .. import embeddings as _embeddings
+            from ..config import get_settings as _gs
+
+            settings = _gs()
+            api_key = await _embeddings.resolve_openai_key(
+                request.app.state.session_factory,
+                workspace_id=ctx.workspace_id,
+                fallback_env_key=settings.openai_api_key,
+                master_key=settings.secrets_master_key,
+            )
+            if api_key:
+                try:
+                    query_vec = await _embeddings.embed_query(q, api_key=api_key)
+                    chunk_records = await _repo_store.search_chunks_by_embedding(
+                        repo_id, query_vec, limit
+                    )
+                except _embeddings.EmbeddingError as exc:
+                    log.warning(
+                        "repo.search.embed_failed",
+                        repo_id=repo_id,
+                        error=str(exc),
+                    )
+                    chunk_records = await _repo_store.search_chunks(repo_id, q, limit)
+            else:
+                chunk_records = await _repo_store.search_chunks(repo_id, q, limit)
+        else:
+            chunk_records = await _repo_store.search_chunks(repo_id, q, limit)
+
         chunks = [
             {
                 "file": c.file_path,
