@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SessionProviderWrapper } from "@/components/SessionProviderWrapper";
+import { ToastProvider } from "@/components/Toast";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,7 +18,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `(function(){var t=localStorage.getItem('swarm_theme')||'studio';document.documentElement.dataset.theme=t;})();`,
           }}
         />
-        <SessionProviderWrapper>{children}</SessionProviderWrapper>
+        <SessionProviderWrapper>
+          <ToastProvider>{children}</ToastProvider>
+        </SessionProviderWrapper>
       </body>
     </html>
   );

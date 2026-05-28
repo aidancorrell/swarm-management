@@ -213,6 +213,22 @@ values.
   and address any drift between the stubbed types and the real
   next-auth v5 signatures.
 
+### D3-followup — Adopt Toast + Skeleton primitives at call sites
+- The primitives ship in `apps/web/components/Toast.tsx` +
+  `apps/web/components/Skeleton.tsx` and the layout wraps the app in
+  `<ToastProvider>`. The hook is `useToast()`.
+- Call sites to migrate (each is a small client-component edit):
+  1. `PromptForm.tsx` — surface architect-stream errors via
+     `toast.error(...)` instead of swallowing or inline-printing.
+  2. `SpecEditor.tsx` / `PlanView.tsx` — replace the blinking-cursor
+     loading text with `<SkeletonList rows={3} />` while streaming.
+  3. `JobView.tsx` — toast on `job.completed` (success) and
+     `job.failed` (error with replay action).
+  4. `SettingsPanel.tsx` — toast "API key saved." instead of silent
+     save; toast on workspace switch.
+  5. `RegistryBrowser.tsx` — `<SkeletonList />` during registry fetch
+     instead of the "█ LOADING REGISTRY…" line.
+
 ### A1.3-followup-8 — Route gating
 - When `AUTH_SECRET` is set on the backend, the frontend should
   redirect unauthenticated users to `/sign-in` instead of letting
