@@ -8,7 +8,15 @@ from starlette.responses import JSONResponse
 
 from .config import get_settings
 
-_EXEMPT_PATHS = {"/health", "/metrics", "/docs", "/openapi.json", "/redoc"}
+_EXEMPT_PATHS = {
+    "/health",
+    "/metrics",
+    "/docs",
+    "/openapi.json",
+    "/redoc",
+    "/github/webhook",
+    "/github/app",
+}
 
 
 class ApiKeyMiddleware(BaseHTTPMiddleware):

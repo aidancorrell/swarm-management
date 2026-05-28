@@ -71,6 +71,20 @@ class Settings(BaseSettings):
     # per-workspace secrets at rest. When unset, the /secrets routes
     # return 503 — the backend refuses to store plaintext.
     secrets_master_key: str = Field(default="", alias="SECRETS_MASTER_KEY")
+    # GitHub App credentials (Phase B1). The numeric ID + private key
+    # (PEM, with literal newlines) are needed to mint App JWTs and
+    # exchange them for installation access tokens. When unset, the
+    # /github/* routes return 503; the legacy PAT-based github.py keeps
+    # working for self-host single-tenant flows.
+    github_app_id: str = Field(default="", alias="GITHUB_APP_ID")
+    github_app_private_key: str = Field(default="", alias="GITHUB_APP_PRIVATE_KEY")
+    github_app_name: str = Field(default="", alias="GITHUB_APP_NAME")
+    # Used by the webhook receiver to verify X-Hub-Signature-256.
+    github_app_webhook_secret: str = Field(
+        default="", alias="GITHUB_APP_WEBHOOK_SECRET"
+    )
+    # Public origin used to build GitHub installation callback URLs.
+    public_origin: str = Field(default="http://localhost:8000", alias="PUBLIC_ORIGIN")
 
 
 @lru_cache

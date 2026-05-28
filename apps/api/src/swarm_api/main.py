@@ -21,6 +21,7 @@ from .observability import RequestIdMiddleware, init_sentry
 from .routes import (
     agents,
     estimate,
+    github,
     health,
     jobs,
     me,
@@ -216,6 +217,7 @@ def create_app() -> FastAPI:
     app.include_router(secrets.router)
     app.include_router(me.router)
     app.include_router(provision.router)
+    app.include_router(github.router)
 
     return app
 

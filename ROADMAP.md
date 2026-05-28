@@ -219,3 +219,51 @@ values.
   the main page render and silently 401 every API call. Simplest
   shape: a `middleware.ts` that checks for the Auth.js cookie. Add
   this before exposing the deployment to anyone.
+
+### B1-followup-1 — Register the GitHub App
+- https://github.com/settings/apps/new
+- Setup URL: `$PUBLIC_ORIGIN/github/install/callback`
+- Webhook URL: `$PUBLIC_ORIGIN/github/webhook` (use ngrok locally)
+- Permissions: `contents:write`, `pull_requests:write`,
+  `issues:read`, `checks:write`
+- Subscribe to events: `issue_comment`, `pull_request`,
+  `pull_request_review_comment`, `installation`,
+  `installation_repositories`
+- Copy the App ID + download the .pem private key into
+  `GITHUB_APP_ID` + `GITHUB_APP_PRIVATE_KEY`. Set `GITHUB_APP_NAME`
+  to the URL slug (the bit after `github.com/apps/`).
+
+### B3-followup — Swap the PR-open flow to installation tokens
+- `apps/api/src/swarm_api/github.py` still uses the global
+  `GITHUB_TOKEN` PAT. Replace with per-workspace installation tokens
+  via `github_app.installation_token(...)`:
+  1. Job route accepts a `github_installation_id` (or derives it from
+     the active workspace's first installation).
+  2. `push_branch_and_open_pr` takes the installation token instead
+     of a PAT.
+  3. Accept a `target_branch` (today it hardcodes `main`).
+  4. Add draft-PR support + a richer PR body (task list, cost
+     estimate, link back to the job page).
+  5. Post a follow-up review comment when the job finishes.
+
+### B4-followup — Webhook dispatch
+- The receiver verifies HMAC and 204s today. Add handlers for:
+  - `issue_comment.created` where the body starts with `@swarm ` →
+    spawn a new job whose prompt is the comment.
+  - `pull_request_review_comment.created` where body starts with
+    `@swarm ` → retry the corresponding task with the comment as
+    extra context.
+  - `installation.deleted` / `installation.suspend` → mark the
+    `GitHubInstallationRecord` suspended and stop new jobs against
+    it.
+- Each handler must look up the workspace from
+  `payload.installation.id` → `GitHubInstallationRecord.workspace_id`
+  before doing anything else.
+
+### B5-followup — Surface job status as a GitHub Check Run
+- New helper `github_app.create_check_run(installation_id, head_sha,
+  status, conclusion?)`. Call it from the orchestrator at job start
+  (status=in_progress), on state transitions (running task → update
+  output), and at terminal state (conclusion=success/failure).
+- Requires the App's `checks:write` permission. Already in the
+  recommended permissions list above.

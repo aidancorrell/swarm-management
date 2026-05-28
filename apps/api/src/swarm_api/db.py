@@ -105,6 +105,38 @@ class SecretRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class GitHubInstallationRecord(Base):
+    """A GitHub App installation linked to a workspace.
+
+    One workspace can connect multiple installations (e.g. personal +
+    org). One installation can also belong to multiple workspaces in
+    principle, but we enforce uniqueness here to match GitHub's model
+    where an installation maps to one billing account.
+    """
+
+    __tablename__ = "github_installations"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "github_installation_id",
+            name="uq_install_per_workspace",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    github_installation_id: Mapped[str] = mapped_column(Text, index=True)
+    account_login: Mapped[str] = mapped_column(Text)
+    account_type: Mapped[str] = mapped_column(Text)  # User | Organization
+    suspended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 # --- Job / repo data (now workspace-scoped) --------------------------------
 
 
