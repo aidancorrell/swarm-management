@@ -25,6 +25,22 @@ Then hit:
   `JobRun` (per-task status, outputs, tool call records). Each job gets a
   workspace at `$JOBS_DIR/<plan_id>/`.
 
+## Database migrations
+
+Alembic manages the schema on Postgres. Run pending migrations before
+serving:
+
+```bash
+make migrate                                  # alembic upgrade head
+make migrate-revision name="add users table"  # autogenerate a new revision
+make migrate-down                             # roll back one revision
+```
+
+SQLite (used by tests and quick-start) skips Alembic and uses
+`Base.metadata.create_all` directly — Alembic's ALTER support on SQLite
+is too limited to be worth the cost. The split is enforced at startup
+by `apps/api/src/swarm_api/main.py`.
+
 ## Tests
 
 ```bash

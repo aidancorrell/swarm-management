@@ -61,6 +61,10 @@ uv run --package swarm-api uvicorn swarm_api.main:app --reload --port 8000
 # Docker
 make sandbox        # build swarm-sandbox:latest (required for docker SANDBOX_MODE)
 make up / make down # docker-compose stack
+
+# DB migrations (Postgres only — SQLite uses create_all)
+make migrate                                  # alembic upgrade head
+make migrate-revision name="add users table"  # autogenerate revision
 ```
 
 ## Architectural notes (non-obvious)
@@ -146,6 +150,7 @@ make up / make down # docker-compose stack
 - Real embedding search (replace ILIKE with pgvector cosine similarity)
 - Hosted / multi-user auth
 - Branding / final project name
-- Alembic migrations (currently `create_all` only)
+- (Done 2026-05-28) Alembic wired for Postgres; SQLite still uses
+  `create_all` (apps/api/alembic/, gated in `main.py:lifespan`)
 - Populate community registry repo (`aidancorrell/swarm-agent-registry`
   needs an `index.json`)

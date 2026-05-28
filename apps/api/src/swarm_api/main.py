@@ -103,21 +103,27 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     log = get_logger(__name__)
 
-    # DB setup — create_all for now; add Alembic when schema stabilises.
+    # DB setup. SQLite (tests, local quick-start) uses create_all directly —
+    # Alembic on SQLite is brittle because most ALTERs are unsupported.
+    # Postgres expects `alembic upgrade head` to have been run; create_all is
+    # not invoked there so a missing migration surfaces loudly instead of
+    # quietly drifting from the migration history.
     engine = make_engine()
     session_factory = make_session_factory(engine)
 
-    # Enable pgvector extension on Postgres (no-op on SQLite — errors ignored).
     db_url = str(settings.database_url)
-    if "sqlite" not in db_url:
+    is_sqlite = "sqlite" in db_url
+
+    if not is_sqlite:
         try:
             async with engine.begin() as conn:
                 await conn.exec_driver_sql("CREATE EXTENSION IF NOT EXISTS vector")
         except Exception as _ext_err:
             log.warning("pgvector.extension.skip", error=str(_ext_err))
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    if is_sqlite:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     _store_mod.init_store(engine, session_factory)
     _repo_store_mod.init_repo_store(engine, session_factory)
