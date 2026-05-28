@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     auth_secret: str = Field(default="", alias="AUTH_SECRET")
     auth_jwt_algorithm: str = Field(default="HS256", alias="AUTH_JWT_ALGORITHM")
     auth_jwt_audience: str = Field(default="swarm-api", alias="AUTH_JWT_AUDIENCE")
+    # Fernet key (url-safe base64-encoded 32 bytes) used to encrypt
+    # per-workspace secrets at rest. When unset, the /secrets routes
+    # return 503 — the backend refuses to store plaintext.
+    secrets_master_key: str = Field(default="", alias="SECRETS_MASTER_KEY")
 
 
 @lru_cache

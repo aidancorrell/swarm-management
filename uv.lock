@@ -882,6 +882,7 @@ version = "0.0.1"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "alembic" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "gitpython" },
     { name = "google-genai" },
@@ -914,6 +915,7 @@ sentry = [
 requires-dist = [
     { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20" },
     { name = "alembic", specifier = ">=1.13" },
+    { name = "cryptography", specifier = ">=43" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "gitpython", specifier = ">=3.1" },
     { name = "google-genai", specifier = ">=1.0" },
