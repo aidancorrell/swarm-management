@@ -17,6 +17,7 @@ from .config import get_settings
 from .db import Base, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
 from .middleware import ApiKeyMiddleware
+from .observability import RequestIdMiddleware, init_sentry
 from .routes import agents, estimate, health, jobs, plans, registry, repos
 
 
@@ -152,6 +153,11 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(level=settings.log_level, json=settings.log_json)
 
+    if init_sentry(settings.sentry_dsn, settings.sentry_environment):
+        get_logger(__name__).info(
+            "sentry.enabled", environment=settings.sentry_environment
+        )
+
     app = FastAPI(
         title="Swarm API",
         version="0.0.1",
@@ -166,6 +172,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(ApiKeyMiddleware)
+    app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router)
     app.include_router(agents.router)

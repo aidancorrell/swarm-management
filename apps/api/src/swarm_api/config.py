@@ -52,6 +52,8 @@ class Settings(BaseSettings):
         default="https://raw.githubusercontent.com/aidancorrell/swarm-agent-registry/main/index.json",
         alias="REGISTRY_URL",
     )
+    sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
+    sentry_environment: str = Field(default="production", alias="SENTRY_ENVIRONMENT")
 
 
 @lru_cache

@@ -20,10 +20,11 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from swarm_core.plans import Plan
-from swarm_core.runs import JobRun
+from swarm_core.runs import JobRun, JobStatus
 
 from .db import JobRecord
 from .logging import get_logger
+from .observability import counters
 
 _log = get_logger(__name__)
 
@@ -68,6 +69,10 @@ class JobEntry:
         to done so SSE consumers see the final payload."""
         self.job = final
         self.done = True
+        if final.status == JobStatus.COMPLETED:
+            counters.jobs_completed_total += 1
+        elif final.status == JobStatus.FAILED:
+            counters.jobs_failed_total += 1
         try:
             await _persist(self, done=True)
             return None
@@ -114,6 +119,7 @@ def init_store(engine: AsyncEngine, session_factory: async_sessionmaker) -> None
 def create_entry(job: JobRun, *, plan: Plan | None = None, spec: str = "") -> JobEntry:
     entry = JobEntry(job=job, plan=plan, spec=spec)
     _jobs[job.job_id] = entry
+    counters.jobs_started_total += 1
     return entry
 
 
@@ -138,14 +144,13 @@ async def get_entry_async(job_id: str) -> JobEntry | None:
 async def list_entries() -> list[JobEntry]:
     """Return all job entries.
 
-    Always includes in-memory entries (fire-and-forget writes may not have
-    committed yet). Supplements with any DB-only records (jobs from prior
-    runs that were not loaded at startup).
+    Always includes in-memory entries first (they have live SSE state),
+    then supplements with any DB-only records (jobs from prior runs that
+    were not loaded at startup).
     """
     if _session_factory is None:
         return list(_jobs.values())
 
-    # Start from the live in-memory cache — always authoritative.
     merged: dict[str, JobEntry] = dict(_jobs)
 
     # Pull DB records that are not already in cache (from prior restarts).
