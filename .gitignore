@@ -42,3 +42,6 @@ next-env.d.ts
 *.log
 logs/
 .claude/
+
+# Local working notes (per-session context for Claude Code)
+context.md
