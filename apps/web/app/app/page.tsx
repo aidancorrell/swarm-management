@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -450,6 +451,16 @@ export default function Home() {
               </button>
             )}
             <WorkspaceSwitcher />
+            <Link
+              href="/app/settings"
+              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              title="Settings"
+            >
+              ⚙ SETTINGS
+            </Link>
+            {/* Kept for quick theme + legacy API key access; superseded by
+                /app/settings for everything else. Will be removed once
+                D5 stabilises. */}
             <SettingsPanel />
           </div>
         </div>

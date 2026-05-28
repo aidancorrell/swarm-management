@@ -212,6 +212,14 @@ values.
   and address any drift between the stubbed types and the real
   next-auth v5 signatures.
 
+### D5-followup — Remove the legacy SettingsPanel dropdown
+- The dedicated settings route lives at `/app/settings` and covers
+  identity, workspaces, GitHub installations, secrets, theme, and
+  the legacy API-key. The old gear-dropdown `SettingsPanel` is still
+  rendered next to the new "⚙ SETTINGS" link for theme/key quick
+  access. Drop the dropdown once we're confident the new route
+  covers everything users reach for in practice.
+
 ### D2-followup — Landing polish + sign-in routing
 - The landing page at `/` is intentionally dependency-light (no
   client components, no fetches). What it still needs before being
