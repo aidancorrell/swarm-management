@@ -8,7 +8,10 @@ throughout; each provider translates to its wire format internally.
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import random
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -73,6 +76,7 @@ class AgentRuntime:
         provider_override: str | None = None,
         model_override: str | None = None,
         on_tool_call: Callable[[str], Awaitable[None]] | None = None,
+        on_status_message: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         chat_client = self._get_chat_client(agent, provider_override)
         schemas = self._tools.anthropic_schemas(agent.tools) if agent.tools else None
@@ -82,13 +86,15 @@ class AgentRuntime:
         model = model_override or agent.model.preferred
 
         for i in range(agent.max_iterations):
-            response: ChatResponse = await chat_client.create(
+            response: ChatResponse = await _create_with_retry(
+                chat_client,
                 model=model,
                 system=system_prompt,
                 messages=copy.deepcopy(messages),
                 tools=schemas,
                 temperature=agent.model.temperature,
                 max_tokens=max_tokens,
+                on_status=on_status_message,
             )
 
             stop_reason = response.stop_reason
@@ -168,3 +174,130 @@ def _block_to_dict(block: ChatContentBlock) -> dict[str, Any]:
             "input": block.input,
         }
     return {"type": block.type}
+
+
+# ── Smart retry for rate limits and transient API errors ──────────────
+#
+# Rate-limit (429) and 5xx errors are common against shared LLM endpoints.
+# Provider SDKs raise typed exceptions with a `status_code` and (usually) a
+# `response.headers["retry-after"]`. We catch these generically so all
+# providers benefit, honor the server's retry-after when available, and
+# fall back to exponential backoff with jitter otherwise.
+
+_MAX_RETRIES = 6
+_MAX_BACKOFF_SECONDS = 60.0
+_RETRYABLE_EXC_NAMES = {
+    "RateLimitError",
+    "APIConnectionError",
+    "APITimeoutError",
+    "APIStatusError",
+    "InternalServerError",
+    "ServiceUnavailableError",
+}
+
+
+async def _create_with_retry(
+    chat_client: ChatClient,
+    *,
+    model: str,
+    system: str,
+    messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
+    temperature: float | None,
+    max_tokens: int,
+    on_status: Callable[[str], Awaitable[None]] | None = None,
+) -> ChatResponse:
+    """Call ``chat_client.create()`` with smart retry on transient failures.
+
+    Retries up to ``_MAX_RETRIES`` times on rate limits and 5xx errors,
+    honoring the provider's ``retry-after`` header when present.
+    """
+    attempt = 0
+    while True:
+        try:
+            return await chat_client.create(
+                model=model,
+                system=system,
+                messages=messages,
+                tools=tools,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        except Exception as exc:
+            kind = _classify_error(exc)
+            if kind is None or attempt >= _MAX_RETRIES:
+                raise
+
+            wait = _extract_retry_after(exc)
+            if wait is None:
+                # Exponential backoff with full jitter: 1, 2, 4, 8, 16, 32, capped.
+                wait = min(2.0 ** attempt + random.random(), _MAX_BACKOFF_SECONDS)
+            attempt += 1
+
+            if on_status is not None:
+                await on_status(
+                    f"{kind}, waiting {int(wait)}s (retry {attempt}/{_MAX_RETRIES})"
+                )
+            await asyncio.sleep(wait)
+
+
+def _classify_error(exc: Exception) -> str | None:
+    """Return a short label for retryable errors; None if not retryable."""
+    status = getattr(exc, "status_code", None)
+    if status is None:
+        # Some SDKs put status on the response object.
+        response = getattr(exc, "response", None)
+        if response is not None:
+            status = getattr(response, "status_code", None)
+
+    if status == 429:
+        return "rate limited"
+    if status is not None and 500 <= int(status) < 600:
+        return f"server error {status}"
+
+    name = type(exc).__name__
+    if name == "RateLimitError":
+        return "rate limited"
+    if name in _RETRYABLE_EXC_NAMES:
+        return "transient API error"
+
+    # Last-resort string match (in case the provider didn't surface a typed exc).
+    msg = str(exc).lower()
+    if "rate_limit" in msg or "rate limit" in msg:
+        return "rate limited"
+    return None
+
+
+_RETRY_AFTER_HEADER_NAMES = ("retry-after", "Retry-After")
+
+
+def _extract_retry_after(exc: Exception) -> float | None:
+    """Pull the retry-after hint from headers or message text."""
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None) if response is not None else None
+    if headers is not None:
+        for key in _RETRY_AFTER_HEADER_NAMES:
+            try:
+                val = headers.get(key) if hasattr(headers, "get") else None
+            except Exception:
+                val = None
+            if val:
+                try:
+                    return float(val)
+                except (TypeError, ValueError):
+                    pass
+
+    # Anthropic embeds "try again in X seconds" / OpenAI "retry after X" hints
+    # in the human-readable error message.
+    text = str(exc)
+    for pattern in (
+        r"try again in\s+(\d+(?:\.\d+)?)\s*s",
+        r"retry after\s+(\d+(?:\.\d+)?)\s*s",
+    ):
+        m = re.search(pattern, text, re.IGNORECASE)
+        if m:
+            try:
+                return float(m.group(1))
+            except ValueError:
+                pass
+    return None

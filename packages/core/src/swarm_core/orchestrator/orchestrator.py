@@ -324,6 +324,10 @@ class Orchestrator:
             tr.current_action = _TOOL_ACTION.get(tool_name, tool_name.replace("_", " "))
             await _emit(on_event, job)
 
+        async def _on_status(msg: str) -> None:
+            tr.current_action = msg
+            await _emit(on_event, job)
+
         try:
             result = await self._runtime.run(
                 agent,
@@ -334,6 +338,7 @@ class Orchestrator:
                 provider_override=provider_override,
                 model_override=model_override,
                 on_tool_call=_on_tool,
+                on_status_message=_on_status,
             )
             tr.output = result.output
             tr.iterations = result.iterations

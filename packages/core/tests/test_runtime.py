@@ -211,3 +211,128 @@ async def test_run_with_provider_registry(tmp_path: Path) -> None:
         context=ToolContext(workspace=tmp_path, agent_id="test-agent", task_id="t1"),
     )
     assert result.output == "registry works"
+
+
+# ── Rate-limit retry tests ──────────────────────────────────────────────
+
+
+class _FakeRateLimit(Exception):
+    """Mimics an SDK RateLimitError that surfaces status_code + retry-after."""
+
+    status_code = 429
+
+    def __init__(self, message: str = "rate_limit_error: 429", retry_after: str | None = None):
+        super().__init__(message)
+        self._retry_after = retry_after
+
+    @property
+    def response(self) -> Any:
+        outer = self
+
+        class _Resp:
+            status_code = 429
+            class headers:
+                @staticmethod
+                def get(key: str) -> str | None:
+                    if outer._retry_after is None:
+                        return None
+                    if key.lower() == "retry-after":
+                        return outer._retry_after
+                    return None
+        return _Resp()
+
+
+class FlakeyChatClient:
+    """ChatClient that raises N errors before succeeding."""
+
+    def __init__(self, errors: list[Exception], success: ChatResponse) -> None:
+        self._errors = list(errors)
+        self._success = success
+        self.attempts = 0
+
+    async def create(self, **kwargs: Any) -> ChatResponse:
+        self.attempts += 1
+        if self._errors:
+            raise self._errors.pop(0)
+        return self._success
+
+
+async def test_runtime_retries_on_rate_limit(tmp_path: Path, monkeypatch: Any) -> None:
+    """A 429 is transparently retried and the call eventually succeeds."""
+    # Skip the real sleep so the test stays fast.
+    import swarm_core.runtime.agent_runtime as ar
+    monkeypatch.setattr(ar.asyncio, "sleep", lambda _s: _noop())
+
+    success = ChatResponse(
+        content=[ChatContentBlock(type="text", text="back from the brink")],
+        stop_reason="end_turn",
+    )
+    flakey = FlakeyChatClient(
+        errors=[_FakeRateLimit(retry_after="0")],
+        success=success,
+    )
+    statuses: list[str] = []
+
+    async def record_status(msg: str) -> None:
+        statuses.append(msg)
+
+    runtime = AgentRuntime(client=flakey, tools=default_registry())
+    result = await runtime.run(
+        _make_agent(),
+        prompt="do",
+        system_prompt="s",
+        context=ToolContext(workspace=tmp_path, agent_id="test-agent", task_id="t1"),
+        on_status_message=record_status,
+    )
+    assert flakey.attempts == 2  # 1 failure + 1 success
+    assert result.output == "back from the brink"
+    assert any("rate limited" in s for s in statuses)
+
+
+async def test_runtime_gives_up_after_max_retries(tmp_path: Path, monkeypatch: Any) -> None:
+    """If rate-limit errors keep coming, eventually the call raises."""
+    import swarm_core.runtime.agent_runtime as ar
+    monkeypatch.setattr(ar.asyncio, "sleep", lambda _s: _noop())
+
+    flakey = FlakeyChatClient(
+        errors=[_FakeRateLimit(retry_after="0") for _ in range(20)],
+        success=ChatResponse(content=[], stop_reason="end_turn"),
+    )
+    runtime = AgentRuntime(client=flakey, tools=default_registry())
+
+    import pytest
+    with pytest.raises(_FakeRateLimit):
+        await runtime.run(
+            _make_agent(),
+            prompt="do",
+            system_prompt="s",
+            context=ToolContext(workspace=tmp_path, agent_id="test-agent", task_id="t1"),
+        )
+    # _MAX_RETRIES = 6 means we attempt 7 times before giving up.
+    assert flakey.attempts == ar._MAX_RETRIES + 1
+
+
+async def test_runtime_does_not_retry_non_retryable_errors(tmp_path: Path) -> None:
+    """A 401 / generic error is surfaced immediately without retry."""
+    class _Unauthorized(Exception):
+        status_code = 401
+
+    flakey = FlakeyChatClient(
+        errors=[_Unauthorized("bad token")],
+        success=ChatResponse(content=[], stop_reason="end_turn"),
+    )
+    runtime = AgentRuntime(client=flakey, tools=default_registry())
+
+    import pytest
+    with pytest.raises(_Unauthorized):
+        await runtime.run(
+            _make_agent(),
+            prompt="do",
+            system_prompt="s",
+            context=ToolContext(workspace=tmp_path, agent_id="test-agent", task_id="t1"),
+        )
+    assert flakey.attempts == 1
+
+
+async def _noop() -> None:
+    return None
