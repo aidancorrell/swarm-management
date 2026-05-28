@@ -14,7 +14,7 @@ from swarm_core.runs import JobStatus, TaskStatus
 from . import repo_store as _repo_store_mod
 from . import store as _store_mod
 from .config import get_settings
-from .db import Base, make_engine, make_session_factory
+from .db import Base, ensure_solo_tenancy, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
 from .middleware import ApiKeyMiddleware
 from .observability import RequestIdMiddleware, init_sentry
@@ -126,6 +126,9 @@ async def lifespan(app: FastAPI):
     if is_sqlite:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+
+    # Postgres gets the solo seed from migration 0002; SQLite gets it here.
+    await ensure_solo_tenancy(session_factory)
 
     _store_mod.init_store(engine, session_factory)
     _repo_store_mod.init_repo_store(engine, session_factory)

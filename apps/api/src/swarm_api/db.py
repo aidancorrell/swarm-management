@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -19,14 +19,79 @@ except ImportError:
     _EMBEDDING_TYPE = Text  # type: ignore[assignment]
 
 
+# Reserved IDs for the "solo mode" backfill. When AUTH_SECRET is unset the
+# whole installation runs as a single tenant and every row attaches here.
+SOLO_ORG_ID = "solo"
+SOLO_WORKSPACE_ID = "solo-default"
+
+
 class Base(DeclarativeBase):
     pass
+
+
+# --- Tenancy ---------------------------------------------------------------
+
+
+class UserRecord(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    github_id: Mapped[str | None] = mapped_column(Text, unique=True, nullable=True)
+    github_login: Mapped[str | None] = mapped_column(Text, nullable=True)
+    name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OrgRecord(Base):
+    __tablename__ = "orgs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    slug: Mapped[str] = mapped_column(Text, unique=True)
+    display_name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MembershipRecord(Base):
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("user_id", "org_id", name="uq_membership"),)
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    org_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("orgs.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(Text)  # owner|admin|member
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkspaceRecord(Base):
+    __tablename__ = "workspaces"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    org_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("orgs.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# --- Job / repo data (now workspace-scoped) --------------------------------
 
 
 class JobRecord(Base):
     __tablename__ = "jobs"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        index=True,
+        default=SOLO_WORKSPACE_ID,
+    )
     plan_json: Mapped[str] = mapped_column(Text)  # Plan.model_dump_json()
     spec: Mapped[str] = mapped_column(Text)
     job_json: Mapped[str] = mapped_column(Text)  # JobRun.model_dump_json()
@@ -40,6 +105,12 @@ class RepoRecord(Base):
     __tablename__ = "repos"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        index=True,
+        default=SOLO_WORKSPACE_ID,
+    )
     name: Mapped[str] = mapped_column(Text)
     path: Mapped[str] = mapped_column(Text)  # local filesystem path (absolute)
     url: Mapped[str | None] = mapped_column(Text, nullable=True)  # original URL
@@ -89,3 +160,37 @@ def make_engine():
 
 def make_session_factory(engine):
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def ensure_solo_tenancy(session_factory) -> None:
+    """Idempotently create the solo org + default workspace.
+
+    The Alembic 0002 migration seeds these rows on Postgres. For SQLite
+    (tests, quick-start) we run this from lifespan so create_all-based
+    schemas have the same anchor row that foreign keys depend on.
+    """
+    from datetime import UTC, datetime
+
+    now = datetime.now(UTC)
+    async with session_factory() as session:
+        existing = await session.get(OrgRecord, SOLO_ORG_ID)
+        if existing is None:
+            session.add(
+                OrgRecord(
+                    id=SOLO_ORG_ID,
+                    slug="solo",
+                    display_name="Solo",
+                    created_at=now,
+                )
+            )
+        existing_ws = await session.get(WorkspaceRecord, SOLO_WORKSPACE_ID)
+        if existing_ws is None:
+            session.add(
+                WorkspaceRecord(
+                    id=SOLO_WORKSPACE_ID,
+                    org_id=SOLO_ORG_ID,
+                    name="default",
+                    created_at=now,
+                )
+            )
+        await session.commit()
