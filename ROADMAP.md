@@ -212,6 +212,22 @@ values.
   and address any drift between the stubbed types and the real
   next-auth v5 signatures.
 
+### D2-followup — Landing polish + sign-in routing
+- The landing page at `/` is intentionally dependency-light (no
+  client components, no fetches). What it still needs before being
+  shippable as a marketing surface:
+  1. Screenshot or short demo loop in the hero.
+  2. Pricing strip once F1 (pricing model) lands.
+  3. Replace the placeholder `★ swarm` wordmark with a real logo.
+  4. Add `/docs` route + content (today the GitHub README is the docs).
+  5. Route gating: when the visitor has an Auth.js session, auto
+     redirect from `/` to `/app`. Needs `middleware.ts` —
+     A1.3-followup-8 covers this for the unauth direction; this is
+     the auth direction.
+- The interactive app moved from `/` to `/app`; users with bookmarks
+  to `/` get the marketing page now. Add a noscript redirect or a
+  small "Open the app →" banner if bookmark breakage matters.
+
 ### D3-followup — Adopt Toast + Skeleton primitives at call sites
 - The primitives ship in `apps/web/components/Toast.tsx` +
   `apps/web/components/Skeleton.tsx` and the layout wraps the app in

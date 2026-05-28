@@ -189,7 +189,7 @@ async def install_callback(
     )
 
     return RedirectResponse(
-        url=f"{settings.public_origin}/?github_installed={installation_id}",
+        url=f"{settings.public_origin}/app?github_installed={installation_id}",
         status_code=302,
     )
 
