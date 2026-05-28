@@ -4,6 +4,145 @@ Path from late-stage MVP to viable, marketable product. Companion to
 `PROJECT_PLAN.md` (which owns phases 0–5, already complete) — this doc
 owns the post-MVP product roadmap.
 
+## ⚠️ Session handoff (2026-05-28 — read first)
+
+Single, focused punch list of what to check, configure, and verify
+after the big push. The detailed "Follow-ups left by stubs" section
+near the bottom of this doc is the authoritative catalogue; this is
+the cheat sheet.
+
+**Current branch:** `main` at `ae4c033` (pushed). 236 backend tests
+pass, ruff clean. Frontend types **not verified locally** — see
+"Known broken locally" below.
+
+### 1. Test this first (manual smoke tests, in this order)
+
+These are the highest-risk surfaces I changed but couldn't end-to-end
+verify myself. Hit them before doing anything else.
+
+1. **Backend boots in solo mode** — default config, no extra env:
+   ```
+   uv run --package swarm-api uvicorn swarm_api.main:app --reload --port 8000
+   ```
+   Then `curl localhost:8000/health` (200) and `curl localhost:8000/me`
+   (should return solo user). If either 500s, the change to
+   `app.state.session_factory` in the lifespan got stale somewhere.
+
+2. **Frontend boots** — `pnpm --filter @swarm/web dev`, hit
+   http://localhost:3000:
+   - You should see the **new marketing landing page**, not the app.
+     Big change vs. last week.
+   - Click "Try it now" — lands at `/app`, which is the old monolith
+     unchanged in behavior.
+   - Top bar should show: workspace chip (solo), "⚙ SETTINGS" link,
+     and the old gear dropdown (still there for theme/key quick access
+     until the new settings page stabilises).
+   - Click "⚙ SETTINGS" — `/app/settings` should render with
+     Identity / Workspaces / GitHub / Secrets / Theme / Legacy key
+     sections.
+   - Default theme should be **Studio** (clean editorial), not Arcade.
+     Old localStorage values still apply if you have one saved.
+
+3. **Run a job end-to-end** — old flow, just verify nothing
+   regressed under the new auth/workspace plumbing. Prompt → spec →
+   plan → execute. Job state should survive an API restart (A2).
+
+4. **Migrations** — `make migrate` against a fresh Postgres should
+   apply 0001 → 0004 cleanly. CI runs this against SQLite each push;
+   Postgres is on you.
+
+### 2. Set these env vars to unlock features
+
+Most of what I built is gated. The defaults give you solo-mode +
+ILIKE search + no GitHub bot. Add env vars to turn things on.
+
+| Env var | Unlocks | Setup notes |
+|---|---|---|
+| `AUTH_SECRET` (long random) | Multi-tenant mode, JWT auth, `/sign-in` | `openssl rand -base64 48`. Must match between Next.js and FastAPI processes. |
+| `GITHUB_OAUTH_CLIENT_ID` / `_SECRET` | GitHub sign-in (Auth.js) | Register OAuth App: callback `<host>/api/auth/callback/github` |
+| `GITHUB_APP_ID` / `_PRIVATE_KEY` / `_NAME` | Real GitHub PR-opening + `@swarm` mentions | Separate from OAuth App — see B1-followup-1 below. Permissions: contents/PR/issues/checks; events: issue_comment, pull_request, pull_request_review_comment, installation |
+| `GITHUB_APP_WEBHOOK_SECRET` | `/github/webhook` accepts payloads | Set when you register the App (anything random) |
+| `PUBLIC_ORIGIN` | Correct redirects from GitHub callbacks | e.g. `https://swarm.example.com`; use ngrok URL locally |
+| `SECRETS_MASTER_KEY` (Fernet) | `/secrets` write endpoint | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `OPENAI_API_KEY` | Semantic search (cosine) over ingested repos | Or store per-workspace as secret name `openai_api_key` |
+| `SENTRY_DSN` | Exception reporting | Optional. Requires installing the `sentry` extra. |
+
+### 3. Known broken locally
+
+- **`pnpm install` fails** — corepack on Node 23 ships a stale
+  signing key. Either `npm i -g corepack@latest`, install pnpm
+  standalone, or downgrade Node to 20. CI is unaffected (clean Node
+  20 runner) so the workflow file will validate the frontend even
+  if your laptop can't.
+- **Frontend has not been typechecked since A1 step 3** — every
+  React component I added (Toast, Skeleton, WorkspaceSwitcher,
+  SettingsPage, LandingPage, sign-in page, SessionProviderWrapper)
+  needs `pnpm typecheck` once you can install. Drift between my
+  hand-written types and the real next-auth v5 signatures is the
+  most likely issue.
+
+### 4. Stubs that will silently fail until replaced
+
+These are intentional placeholders. They compile + render fine but
+break at runtime when you actually try to use them:
+
+- `apps/web/auth.ts` — `GITHUB_OAUTH_CLIENT_ID` /
+  `GITHUB_OAUTH_CLIENT_SECRET` default to `"stub-client-id-replace-me"`
+  / `"stub-client-secret-replace-me"`. Sign-in will hit GitHub's
+  "Invalid client" error until you register the OAuth App and set
+  the real env vars.
+- `apps/api/.../routes/github.py` — webhook dispatch for
+  `pull_request_review_comment.created` spawns a fresh job instead
+  of retrying a task on the original. Works, but expensive — see
+  B4-spawn-followup-1.
+- `apps/api/.../auto_pipeline.py` — failures from architect /
+  planner / orchestrator are caught and surfaced as a FAILED
+  JobRun, but the intermediate spec + plan aren't persisted as
+  standalone artifacts. Refreshing the job page after the architect
+  step loses that intermediate state. B4-spawn-followup-2.
+- `apps/api/.../routes/repos.py` (POST /repos/{id}/embed) — runs
+  synchronously; a repo with thousands of chunks blocks the request
+  for minutes. Move to background task before exposing to anyone
+  else.
+- `apps/web/app/page.tsx` (landing) — placeholder `★ swarm`
+  wordmark instead of a real logo; no hero screenshot; no /docs
+  route; no auth-direction route gating to send authed users
+  straight to /app. D2-followup.
+- `apps/web/app/sign-in/page.tsx` — minimal one-button screen,
+  Studio-themed but bare. Onboarding ("here's what swarm does")
+  belongs here too.
+- `apps/web/components/SettingsPanel.tsx` (the old gear dropdown)
+  is **still rendered** next to the new `/app/settings` link. Kept
+  intentionally for theme/key quick access during testing; remove
+  once you're confident the new page covers everything you reach
+  for. D5-followup.
+
+### 5. Where to look in the codebase
+
+| Concern | File |
+|---|---|
+| Auth context resolution | `apps/api/src/swarm_api/auth.py` |
+| JWT minting (frontend → backend) | `apps/web/app/api/auth/swarm-token/route.ts` |
+| User provisioning on first sign-in | `apps/api/src/swarm_api/routes/provision.py` |
+| Workspace-scoped DB models | `apps/api/src/swarm_api/db.py` (SOLO_* constants) |
+| Per-workspace encrypted secrets | `apps/api/src/swarm_api/secrets_store.py` |
+| GitHub App credentials + caching | `apps/api/src/swarm_api/github_app.py` |
+| Webhook receiver + dispatch | `apps/api/src/swarm_api/routes/github.py` |
+| `@swarm` mention → job pipeline | `apps/api/src/swarm_api/auto_pipeline.py` |
+| Embedding search (OpenAI) | `apps/api/src/swarm_api/embeddings.py` |
+| Marketing landing | `apps/web/app/page.tsx` (NEW location of `/`) |
+| The interactive app | `apps/web/app/app/page.tsx` (MOVED from `/`) |
+| Toast / Skeleton primitives | `apps/web/components/{Toast,Skeleton}.tsx` |
+| Settings page | `apps/web/app/app/settings/page.tsx` |
+
+### 6. The detailed catalogue
+
+Every numbered "X-followup" entry in the long section below is still
+authoritative. The handoff above just surfaces the ones most likely
+to bite you first.
+
+---
+
 ## Honest assessment (2026-05-28)
 
 **Verdict: A strong late-stage MVP. Not a viable product yet, but the
