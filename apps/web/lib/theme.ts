@@ -1,6 +1,9 @@
+// Studio is the default: clean editorial aesthetic that reads as
+// professional to enterprise visitors. Arcade and friends stay as
+// opt-in skins users can switch to from the settings panel.
 export const THEMES = [
-  { id: 'arcade',   name: 'Arcade',      icon: '🕹' },
   { id: 'studio',   name: 'Studio',      icon: '◯' },
+  { id: 'arcade',   name: 'Arcade',      icon: '🕹' },
   { id: 'washi',    name: 'Washi',       icon: '🎋' },
   { id: 'terminal', name: 'Terminal',    icon: '💻' },
   { id: 'tokyo',    name: 'Tokyo Drift', icon: '🌃' },
@@ -10,7 +13,7 @@ export const THEMES = [
 ] as const;
 
 export type ThemeId = typeof THEMES[number]['id'];
-export const DEFAULT_THEME: ThemeId = 'arcade';
+export const DEFAULT_THEME: ThemeId = 'studio';
 
 export function applyTheme(id: ThemeId) {
   document.documentElement.dataset.theme = id;

@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Anti-FOUC: apply saved theme before first paint */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var t=localStorage.getItem('swarm_theme')||'arcade';document.documentElement.dataset.theme=t;})();`,
+            __html: `(function(){var t=localStorage.getItem('swarm_theme')||'studio';document.documentElement.dataset.theme=t;})();`,
           }}
         />
         <SessionProviderWrapper>{children}</SessionProviderWrapper>

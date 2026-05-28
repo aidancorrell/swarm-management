@@ -111,7 +111,7 @@ make migrate-revision name="add users table"  # autogenerate revision
 
 ## Frontend conventions
 
-- **Theming:** 8 themes (arcade default, studio, washi, terminal, tokyo,
+- **Theming:** 8 themes (studio default, arcade, washi, terminal, tokyo,
   winter, beach, forest) driven by CSS variables in
   `apps/web/app/globals.css` under `[data-theme="…"]` blocks. Anti-FOUC
   inline script in `apps/web/app/layout.tsx` reads
