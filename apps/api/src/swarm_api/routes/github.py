@@ -19,6 +19,7 @@ configured on the server. When they aren't, the routes return 503.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -31,14 +32,19 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from .. import github_app
+from .. import auto_pipeline, github_app
 from ..auth import AuthContext, get_auth_context
 from ..config import get_settings
 from ..db import GitHubInstallationRecord
+from ..deps import get_provider_registry
 from ..logging import get_logger
 
 router = APIRouter(prefix="/github", tags=["github"])
 log = get_logger(__name__)
+
+# Long-lived references for fire-and-forget tasks so the GC doesn't
+# cancel them mid-flight (RUF006).
+_bg_tasks: set[asyncio.Task] = set()
 
 
 def _require_app_configured() -> tuple[str, str]:
@@ -203,6 +209,136 @@ def _verify_signature(secret: str, payload: bytes, signature_header: str | None)
     return hmac.compare_digest(expected, signature_header)
 
 
+async def _resolve_workspace_from_installation(
+    request: Request, installation_id: str
+) -> str | None:
+    """Map a GitHub installation id back to its swarm workspace_id."""
+    async with request.app.state.session_factory() as session:
+        result = await session.execute(
+            select(GitHubInstallationRecord).where(
+                GitHubInstallationRecord.github_installation_id == installation_id,
+                GitHubInstallationRecord.suspended_at.is_(None),
+            )
+        )
+        row = result.scalars().first()
+        return row.workspace_id if row else None
+
+
+async def _handle_swarm_mention(
+    request: Request,
+    payload: dict,
+    *,
+    is_pull_request_review: bool = False,
+) -> None:
+    """Dispatch an `@swarm <prompt>` mention to the full pipeline.
+
+    Runs in a background task so the webhook response stays fast. The
+    pipeline result is posted back as a comment on the originating
+    issue / PR.
+    """
+    installation = payload.get("installation") or {}
+    installation_id = str(installation.get("id") or "")
+    if not installation_id:
+        return
+    workspace_id = await _resolve_workspace_from_installation(
+        request, installation_id
+    )
+    if workspace_id is None:
+        log.info(
+            "github.swarm_mention.no_workspace",
+            installation_id=installation_id,
+        )
+        return
+
+    comment = payload.get("comment") or {}
+    body_text = comment.get("body") or ""
+    prompt = auto_pipeline.parse_swarm_mention(body_text)
+    if prompt is None:
+        return
+
+    # The repo + issue/PR number we'll post back to.
+    repo = payload.get("repository") or {}
+    repo_full_name = repo.get("full_name") or ""
+    issue = payload.get("issue") or payload.get("pull_request") or {}
+    issue_number = issue.get("number")
+
+    log.info(
+        "github.swarm_mention.dispatched",
+        workspace_id=workspace_id,
+        repo=repo_full_name,
+        issue_number=issue_number,
+        prompt_len=len(prompt),
+        is_pr_review=is_pull_request_review,
+    )
+
+    settings = get_settings()
+    provider_registry = get_provider_registry()
+
+    async def _run() -> None:
+        from ..github import post_pr_comment
+
+        try:
+            final = await auto_pipeline.run_full_pipeline(
+                request=request,
+                provider_registry=provider_registry,
+                settings=settings,
+                workspace_id=workspace_id,
+                prompt=prompt,
+            )
+        except Exception as exc:
+            log.exception(
+                "github.swarm_mention.pipeline_error",
+                workspace_id=workspace_id,
+                error=str(exc),
+            )
+            return
+
+        if not (repo_full_name and issue_number):
+            return
+
+        # Best-effort follow-up comment. Token resolution mirrors what
+        # the /jobs route does so multi-tenant + self-host both work.
+        try:
+            token = await github_app.installation_token(
+                installation_id=installation_id,
+                app_id=settings.github_app_id,
+                private_key_pem=settings.github_app_private_key,
+            )
+        except Exception:
+            token = settings.github_token
+        if not token:
+            return
+
+        status_emoji = "✅" if final.status.value == "completed" else "⚠️"
+        body = (
+            f"{status_emoji} **swarm {final.status.value}** "
+            f"— job `{final.job_id}`\n\n"
+        )
+        if final.error:
+            body += f"> {final.error}\n\n"
+        if settings.public_origin:
+            body += f"Replay: {settings.public_origin}/jobs/{final.job_id}\n"
+
+        try:
+            await post_pr_comment(
+                repo_url=f"https://github.com/{repo_full_name}",
+                pr_number=int(issue_number),
+                body=body,
+                github_token=token,
+            )
+        except Exception as exc:
+            log.warning(
+                "github.swarm_mention.comment_failed",
+                repo=repo_full_name,
+                issue_number=issue_number,
+                error=str(exc),
+            )
+
+    task = asyncio.create_task(_run())
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
+
+
 async def _handle_installation_event(
     request: Request, payload: dict
 ) -> None:
@@ -288,10 +424,19 @@ async def webhook(
         size=len(body),
     )
 
+    try:
+        payload = json.loads(body.decode())
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return
+
     if x_github_event == "installation":
-        try:
-            payload = json.loads(body.decode())
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return
         await _handle_installation_event(request, payload)
-    # TODO (B4-followup-spawn): issue_comment, pull_request_review_comment.
+    elif x_github_event == "issue_comment" and payload.get("action") == "created":
+        await _handle_swarm_mention(request, payload)
+    elif (
+        x_github_event == "pull_request_review_comment"
+        and payload.get("action") == "created"
+    ):
+        await _handle_swarm_mention(
+            request, payload, is_pull_request_review=True
+        )

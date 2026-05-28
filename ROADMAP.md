@@ -246,20 +246,30 @@ values.
      estimate, link back to the job page).
   5. Post a follow-up review comment when the job finishes.
 
-### B4-followup-spawn — Webhook dispatch for `@swarm` mentions
-- Installation lifecycle is now handled (deleted/suspend/unsuspend
-  flip `suspended_at`). What remains:
-  - `issue_comment.created` where the body starts with `@swarm ` →
-    spawn a new job whose prompt is the comment. Needs a new
-    "from prompt" pipeline (architect → planner → orchestrator)
-    behind an internal endpoint; today the multi-step pipeline is
-    driven by the frontend.
-  - `pull_request_review_comment.created` where body starts with
-    `@swarm ` → retry the corresponding task with the comment as
-    extra context.
-- Each handler must look up the workspace from
-  `payload.installation.id` → `GitHubInstallationRecord.workspace_id`
-  before doing anything else.
+### B4-spawn-followups — `@swarm` mention plumbing polish
+- The end-to-end `@swarm <prompt>` flow now works: the webhook spawns
+  the full architect → planner → orchestrator pipeline via
+  `auto_pipeline.run_full_pipeline()` and posts a follow-up comment
+  on the originating issue / PR.
+- Remaining gaps that need attention before this is "production":
+  1. **PR-review-comment dispatch currently spawns a fresh job**, not
+     a task retry on an existing one. Wire it to look up the related
+     JobRun (by branch / head_sha) and call `Orchestrator.retry_task`
+     instead, so feedback comments don't re-run the whole pipeline.
+  2. **Intermediate spec/plan aren't persisted** as standalone
+     artifacts — only the final JobRun is. The /jobs/{id} UI shows
+     the live SSE stream during runs but a refresh after the
+     architect step loses that data. Persist spec + plan_json on the
+     JobRecord (or a new ArtifactRecord) so retries from the comment
+     UI work without re-running architect.
+  3. **No deduplication / per-installation rate-limit**: a malicious
+     `@swarm` storm in one issue spawns unbounded background jobs.
+     Add a per-installation concurrency cap before opening to public
+     installs.
+  4. **No "🤖 acknowledged" comment** before the pipeline starts —
+     today the GitHub user just sees nothing for a while. Cheap
+     polish: post a "working on it" comment as soon as the webhook
+     handler fires.
 
 ### B5-followup — Wire Check Runs into the orchestrator
 - `github_app.create_check_run(...)` and `update_check_run(...)`

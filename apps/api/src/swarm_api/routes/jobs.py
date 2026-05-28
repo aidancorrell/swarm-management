@@ -37,6 +37,7 @@ from swarm_core.runs import JobRun, JobStatus, TaskRun
 from swarm_core.runtime import AgentRuntime
 from swarm_core.tools import CodeSearchTool, ToolRegistry, default_registry
 
+from .. import auto_pipeline as _auto_pipeline
 from .. import github_app as _github_app
 from .. import repo_store as _repo_store
 from .. import store as _store_mod
@@ -48,6 +49,10 @@ from ..logging import get_logger
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 log = get_logger(__name__)
+
+
+class FromPromptRequest(BaseModel):
+    prompt: str
 
 
 class JobRunRequest(BaseModel):
@@ -451,6 +456,37 @@ async def retry_task(
 
     background_tasks.add_task(run_bg)
     return {"job_id": job_id, "task_id": task_id}
+
+
+@router.post("/from-prompt", status_code=202)
+async def from_prompt(
+    req: FromPromptRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    provider_registry: ProviderRegistry = Depends(get_provider_registry),
+    ctx: AuthContext = Depends(get_auth_context),
+) -> dict:
+    """End-to-end pipeline: prompt → architect → planner → orchestrator.
+
+    Returns immediately with the job_id; progress streams via
+    /jobs/{id}/events the same as a normal async job. Used by the
+    `@swarm`-mention webhook handler and any client that wants the
+    one-shot path instead of the step-by-step flow.
+    """
+    settings = get_settings()
+
+    async def _run() -> None:
+        await _auto_pipeline.run_full_pipeline(
+            request=request,
+            provider_registry=provider_registry,
+            settings=settings,
+            workspace_id=ctx.workspace_id,
+            prompt=req.prompt,
+        )
+
+    # The pipeline creates its own job entry; we just kick off the work.
+    background_tasks.add_task(_run)
+    return {"status": "accepted", "workspace_id": ctx.workspace_id}
 
 
 @router.get("", response_model=list[JobRun])
