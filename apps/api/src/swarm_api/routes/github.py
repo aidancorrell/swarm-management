@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets as stdlib_secrets
 from datetime import UTC, datetime
 
@@ -202,6 +203,55 @@ def _verify_signature(secret: str, payload: bytes, signature_header: str | None)
     return hmac.compare_digest(expected, signature_header)
 
 
+async def _handle_installation_event(
+    request: Request, payload: dict
+) -> None:
+    """Handle installation lifecycle events.
+
+    `installation.deleted` and `installation.suspend` mark the linked
+    row as suspended so we stop trying to use the installation for
+    pending PRs. `installation.unsuspend` clears the suspension.
+    Unknown actions are ignored.
+    """
+    action = payload.get("action") or ""
+    installation = payload.get("installation") or {}
+    installation_id = str(installation.get("id") or "")
+    if not installation_id:
+        return
+
+    now = datetime.now(UTC)
+    async with request.app.state.session_factory() as session:
+        result = await session.execute(
+            select(GitHubInstallationRecord).where(
+                GitHubInstallationRecord.github_installation_id == installation_id
+            )
+        )
+        rows = list(result.scalars())
+        if not rows:
+            return
+
+        if action in {"deleted", "suspend"}:
+            for row in rows:
+                row.suspended_at = now
+                row.updated_at = now
+            log.info(
+                "github.install.suspended",
+                action=action,
+                installation_id=installation_id,
+                affected=len(rows),
+            )
+        elif action == "unsuspend":
+            for row in rows:
+                row.suspended_at = None
+                row.updated_at = now
+            log.info(
+                "github.install.unsuspended",
+                installation_id=installation_id,
+                affected=len(rows),
+            )
+        await session.commit()
+
+
 @router.post("/webhook", status_code=status.HTTP_204_NO_CONTENT)
 async def webhook(
     request: Request,
@@ -209,11 +259,10 @@ async def webhook(
     x_github_event: str | None = Header(default=None),
     x_github_delivery: str | None = Header(default=None),
 ) -> None:
-    """GitHub webhook receiver. Verifies the HMAC signature, logs the
-    event, and returns 204. Dispatch (issue mentions, PR comments) is
-    a follow-up — see ROADMAP B4-followup. Returning 204 silently is
-    deliberate: it makes the GitHub UI's webhook delivery dashboard
-    green while we build the rest of the pipeline.
+    """GitHub webhook receiver. Verifies the HMAC signature, dispatches
+    a small set of events, returns 204. The richer dispatch (issue
+    mentions, PR comments) lands as a follow-up — see ROADMAP
+    B4-followup-spawn.
     """
     settings = get_settings()
     if not settings.github_app_webhook_secret:
@@ -238,7 +287,11 @@ async def webhook(
         delivery=x_github_delivery,
         size=len(body),
     )
-    # TODO (B4-followup): dispatch to handlers based on x_github_event:
-    #   - issue_comment + body startswith("@swarm ") → spawn job
-    #   - pull_request_review_comment startswith("@swarm ") → retry task
-    #   - installation.deleted → soft-delete the linked installation row
+
+    if x_github_event == "installation":
+        try:
+            payload = json.loads(body.decode())
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return
+        await _handle_installation_event(request, payload)
+    # TODO (B4-followup-spawn): issue_comment, pull_request_review_comment.

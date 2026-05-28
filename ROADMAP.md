@@ -246,24 +246,31 @@ values.
      estimate, link back to the job page).
   5. Post a follow-up review comment when the job finishes.
 
-### B4-followup — Webhook dispatch
-- The receiver verifies HMAC and 204s today. Add handlers for:
+### B4-followup-spawn — Webhook dispatch for `@swarm` mentions
+- Installation lifecycle is now handled (deleted/suspend/unsuspend
+  flip `suspended_at`). What remains:
   - `issue_comment.created` where the body starts with `@swarm ` →
-    spawn a new job whose prompt is the comment.
+    spawn a new job whose prompt is the comment. Needs a new
+    "from prompt" pipeline (architect → planner → orchestrator)
+    behind an internal endpoint; today the multi-step pipeline is
+    driven by the frontend.
   - `pull_request_review_comment.created` where body starts with
     `@swarm ` → retry the corresponding task with the comment as
     extra context.
-  - `installation.deleted` / `installation.suspend` → mark the
-    `GitHubInstallationRecord` suspended and stop new jobs against
-    it.
 - Each handler must look up the workspace from
   `payload.installation.id` → `GitHubInstallationRecord.workspace_id`
   before doing anything else.
 
-### B5-followup — Surface job status as a GitHub Check Run
-- New helper `github_app.create_check_run(installation_id, head_sha,
-  status, conclusion?)`. Call it from the orchestrator at job start
-  (status=in_progress), on state transitions (running task → update
-  output), and at terminal state (conclusion=success/failure).
-- Requires the App's `checks:write` permission. Already in the
-  recommended permissions list above.
+### B5-followup — Wire Check Runs into the orchestrator
+- `github_app.create_check_run(...)` and `update_check_run(...)`
+  helpers exist now. Wire them into the orchestrator:
+  - On job start: `create_check_run(status="in_progress", name="swarm/<job_id>")`
+  - On task state transition: `update_check_run` with summary
+  - On job terminal: `update_check_run(status="completed",
+    conclusion=success|failure)`
+- Needs the job to know its `head_sha` — capture it at the moment we
+  push the branch (currently in `push_branch_and_open_pr`). Easiest:
+  return the SHA alongside the PR URL, then call `create_check_run`
+  immediately after the PR is opened.
+- Requires the App's `checks:write` permission (already in the
+  recommended permissions list above).

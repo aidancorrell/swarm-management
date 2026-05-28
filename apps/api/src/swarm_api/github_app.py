@@ -118,6 +118,122 @@ def clear_token_cache() -> None:
     _token_cache.clear()
 
 
+async def create_check_run(
+    *,
+    installation_id: str,
+    app_id: str,
+    private_key_pem: str,
+    owner: str,
+    repo: str,
+    head_sha: str,
+    name: str,
+    status: str = "in_progress",  # queued | in_progress | completed
+    conclusion: str | None = None,  # success | failure | neutral | cancelled | timed_out | action_required
+    details_url: str | None = None,
+    output_title: str | None = None,
+    output_summary: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict:
+    """Create a GitHub Check Run via the installation.
+
+    The orchestrator calls this at job start (status=in_progress) and
+    again at terminal state (status=completed, conclusion=success/failure).
+    Returns the Check Run resource so callers can update it later via
+    `update_check_run`.
+    """
+    token = await installation_token(
+        installation_id=installation_id,
+        app_id=app_id,
+        private_key_pem=private_key_pem,
+        client=client,
+    )
+    payload: dict = {"name": name, "head_sha": head_sha, "status": status}
+    if conclusion:
+        payload["conclusion"] = conclusion
+    if details_url:
+        payload["details_url"] = details_url
+    if output_title or output_summary:
+        payload["output"] = {
+            "title": output_title or name,
+            "summary": output_summary or "",
+        }
+
+    owns_client = client is None
+    client = client or httpx.AsyncClient(timeout=10.0)
+    try:
+        resp = await client.post(
+            f"{GITHUB_API}/repos/{owner}/{repo}/check-runs",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json=payload,
+        )
+    finally:
+        if owns_client:
+            await client.aclose()
+    if resp.status_code not in (200, 201):
+        raise GitHubAppError(
+            f"check-runs POST returned {resp.status_code}: {resp.text}"
+        )
+    return resp.json()
+
+
+async def update_check_run(
+    *,
+    installation_id: str,
+    app_id: str,
+    private_key_pem: str,
+    owner: str,
+    repo: str,
+    check_run_id: int,
+    status: str | None = None,
+    conclusion: str | None = None,
+    output_title: str | None = None,
+    output_summary: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict:
+    """Update a Check Run (e.g. transition in_progress → completed)."""
+    token = await installation_token(
+        installation_id=installation_id,
+        app_id=app_id,
+        private_key_pem=private_key_pem,
+        client=client,
+    )
+    payload: dict = {}
+    if status:
+        payload["status"] = status
+    if conclusion:
+        payload["conclusion"] = conclusion
+    if output_title or output_summary:
+        payload["output"] = {
+            "title": output_title or "",
+            "summary": output_summary or "",
+        }
+
+    owns_client = client is None
+    client = client or httpx.AsyncClient(timeout=10.0)
+    try:
+        resp = await client.patch(
+            f"{GITHUB_API}/repos/{owner}/{repo}/check-runs/{check_run_id}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            json=payload,
+        )
+    finally:
+        if owns_client:
+            await client.aclose()
+    if resp.status_code != 200:
+        raise GitHubAppError(
+            f"check-runs PATCH returned {resp.status_code}: {resp.text}"
+        )
+    return resp.json()
+
+
 async def list_installations(
     *,
     app_id: str,

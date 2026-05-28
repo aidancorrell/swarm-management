@@ -119,3 +119,90 @@ def test_webhook_503_when_secret_missing(client: TestClient) -> None:
     rather than silently accepting unverified payloads."""
     r = client.post("/github/webhook", json={})
     assert r.status_code == 503
+
+
+def test_webhook_installation_suspend_marks_row(monkeypatch, tmp_path) -> None:
+    """installation.suspend webhook flips suspended_at on the row."""
+    import asyncio
+    import hashlib
+    import hmac
+    import json
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import (
+        async_sessionmaker,
+        create_async_engine,
+    )
+    from swarm_api.db import Base, GitHubInstallationRecord
+
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'gh.db'}"
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", "hunter2")
+    get_settings.cache_clear()
+
+    async def seed() -> None:
+        engine = create_async_engine(db_url)
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        from swarm_api.db import ensure_solo_tenancy
+
+        await ensure_solo_tenancy(factory)
+        now = datetime.now(UTC)
+        async with factory() as session:
+            session.add(
+                GitHubInstallationRecord(
+                    id="gh_test",
+                    workspace_id="solo-default",
+                    github_installation_id="555",
+                    account_login="acme",
+                    account_type="Organization",
+                    suspended_at=None,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.new_event_loop().run_until_complete(seed())
+
+    app = create_app()
+    with TestClient(app) as c:
+        body = json.dumps(
+            {"action": "suspend", "installation": {"id": 555}}
+        ).encode()
+        sig = (
+            "sha256="
+            + hmac.new(b"hunter2", body, hashlib.sha256).hexdigest()
+        )
+        r = c.post(
+            "/github/webhook",
+            content=body,
+            headers={
+                "X-Hub-Signature-256": sig,
+                "X-GitHub-Event": "installation",
+                "Content-Type": "application/json",
+            },
+        )
+        assert r.status_code == 204
+
+    # Verify the row was suspended.
+    async def check() -> None:
+        engine = create_async_engine(db_url)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            row = (
+                await session.execute(
+                    select(GitHubInstallationRecord).where(
+                        GitHubInstallationRecord.github_installation_id == "555"
+                    )
+                )
+            ).scalars().first()
+            assert row is not None
+            assert row.suspended_at is not None
+        await engine.dispose()
+
+    asyncio.new_event_loop().run_until_complete(check())
+    get_settings.cache_clear()
