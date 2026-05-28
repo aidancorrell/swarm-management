@@ -19,6 +19,7 @@ from .logging import configure_logging, get_logger
 from .middleware import ApiKeyMiddleware
 from .observability import RequestIdMiddleware, init_sentry
 from .routes import agents, estimate, health, jobs, plans, registry, repos
+from .workspace_cleanup import run_periodic_cleanup
 
 
 async def _resume_incomplete_jobs(app: FastAPI) -> None:
@@ -142,9 +143,25 @@ async def lifespan(app: FastAPI):
 
     await _resume_incomplete_jobs(app)
 
+    cleanup_stop = asyncio.Event()
+    cleanup_task = asyncio.create_task(
+        run_periodic_cleanup(
+            settings.jobs_dir,
+            session_factory,
+            settings.jobs_ttl_hours,
+            settings.workspace_cleanup_interval_seconds,
+            cleanup_stop,
+        )
+    )
+
     yield
 
-    # Writes are now synchronous, so no fire-and-forget tasks to drain.
+    cleanup_stop.set()
+    try:
+        await asyncio.wait_for(cleanup_task, timeout=2.0)
+    except TimeoutError:
+        cleanup_task.cancel()
+
     await engine.dispose()
     _repo_store_mod.clear_repo_store()
 

@@ -35,12 +35,18 @@ class Settings(BaseSettings):
         default=Path(__file__).resolve().parents[4] / "packages" / "agents" / "builtin",
         alias="AGENTS_DIR",
     )
-    # Root directory under which each job gets its own workspace folder. The
-    # orchestrator creates `jobs_dir / <job_id>` and never cleans it up — by
-    # design, so the user can inspect produced files after a run.
+    # Root directory under which each job gets its own workspace folder.
+    # `jobs_dir / <job_id>` is created at job start; the background cleanup
+    # task prunes finished jobs older than jobs_ttl_hours.
     jobs_dir: Path = Field(
         default=Path("/tmp/swarm-jobs"),
         alias="JOBS_DIR",
+    )
+    # TTL on job workspace directories. The DB row is retained — only the
+    # files on disk are removed. Set to 0 to disable cleanup entirely.
+    jobs_ttl_hours: int = Field(default=168, alias="JOBS_TTL_HOURS")  # 7 days
+    workspace_cleanup_interval_seconds: int = Field(
+        default=3600, alias="WORKSPACE_CLEANUP_INTERVAL_SECONDS"
     )
     # "direct" runs shell commands in the host process (local dev only).
     # "docker" spins up a container per tool call with --network none.
