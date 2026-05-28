@@ -41,7 +41,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
             entry.job.status = JobStatus.FAILED
             entry.job.error = "cannot resume: plan not stored"
             entry.job.finished_at = datetime.now(UTC)
-            entry.finish(entry.job)
+            await entry.finish(entry.job)
             continue
 
         # Reset RUNNING tasks to FAILED (they were interrupted mid-execution).
@@ -59,7 +59,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
             )
             entry.job.status = JobStatus.FAILED if any_failed else JobStatus.COMPLETED
             entry.job.finished_at = datetime.now(UTC)
-            entry.finish(entry.job)
+            await entry.finish(entry.job)
             log.info("resume.job.no_pending", job_id=entry.job.job_id, status=entry.job.status)
             continue
 
@@ -79,7 +79,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
                 workspace = settings.jobs_dir / ent.job.job_id
 
                 async def on_event(snapshot) -> None:
-                    ent.push(snapshot)
+                    await ent.push(snapshot)
 
                 final = await orchestrator.run(
                     ent.plan,
@@ -88,7 +88,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
                     job_id=ent.job.job_id,
                     on_event=on_event,
                 )
-                ent.finish(final)
+                await ent.finish(final)
             except Exception as exc:
                 get_logger(__name__).error(
                     "resume.job.error", job_id=ent.job.job_id, error=str(exc)
@@ -143,19 +143,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # Drain or cancel pending fire-and-forget DB write tasks before closing
-    # the engine pool — avoids connection races on shutdown (critical in tests).
-    pending = list(_store_mod._bg_tasks)
-    if pending:
-        try:
-            await asyncio.wait_for(
-                asyncio.gather(*pending, return_exceptions=True),
-                timeout=2.0,
-            )
-        except TimeoutError:
-            for task in pending:
-                task.cancel()
-
+    # Writes are now synchronous, so no fire-and-forget tasks to drain.
     await engine.dispose()
     _repo_store_mod.clear_repo_store()
 

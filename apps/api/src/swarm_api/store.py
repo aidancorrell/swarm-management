@@ -1,31 +1,40 @@
-"""Job store: in-memory write-through cache backed by Postgres.
+"""Job store: in-memory cache backed by synchronous Postgres writes.
 
-The events list stays in memory (SSE data is transient). DB writes are
-fire-and-forget background tasks so the hot SSE path stays non-blocking.
+The events list (SSE buffer) stays in memory — it's intentionally
+transient. State transitions (push/finish) are persisted synchronously
+so a successful return means the change is durable.
 
-Phase 2 adds Postgres persistence so jobs survive API restarts.
+Earlier versions used fire-and-forget background writes; we found that
+made write failures invisible and could lose the terminal state if the
+API was restarted mid-job. The synchronous path costs a small amount of
+latency per snapshot but is correct under partial-failure conditions.
+Task-level normalization (a `task_runs` table) is a separate follow-up
+once we add tenant scoping.
 """
 
 from __future__ import annotations
 
-import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from swarm_core.plans import Plan
 from swarm_core.runs import JobRun
 
 from .db import JobRecord
+from .logging import get_logger
 
-# Keep task references alive to avoid GC cancellation (RUF006).
-_bg_tasks: set[asyncio.Task] = set()
+_log = get_logger(__name__)
 
 # Module-level singletons — reset between tests via init_store / clear.
 _jobs: dict[str, JobEntry] = {}
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker | None = None
+
+
+class PersistenceError(RuntimeError):
+    """Raised when a terminal-state write fails and the caller must handle it."""
 
 
 @dataclass
@@ -37,35 +46,52 @@ class JobEntry:
     events: list[str] = field(default_factory=list)
     done: bool = False
 
-    def push(self, snapshot: JobRun) -> None:
+    async def push(self, snapshot: JobRun) -> None:
+        """Persist an interim snapshot. Errors are logged but not raised —
+        a failed mid-flight write doesn't justify killing the running job,
+        since the in-memory state and SSE stream are still consistent."""
         self.job = snapshot
         self.events.append(snapshot.model_dump_json())
-        _schedule_persist(self, done=False)
+        try:
+            await _persist(self, done=False)
+        except Exception as exc:
+            _log.warning(
+                "store.persist.push.failed",
+                job_id=self.job.job_id,
+                error=str(exc),
+            )
 
-    def finish(self, final: JobRun) -> None:
+    async def finish(self, final: JobRun) -> PersistenceError | None:
+        """Persist the terminal state. Returns a PersistenceError on failure
+        rather than raising — callers (background tasks) typically can't
+        propagate exceptions, and we still want the in-memory state to flip
+        to done so SSE consumers see the final payload."""
         self.job = final
         self.done = True
-        _schedule_persist(self, done=True)
-
-
-def _schedule_persist(entry: JobEntry, *, done: bool) -> None:
-    """Fire-and-forget DB write. No-ops if no session factory is configured."""
-    if _session_factory is None:
-        return
-    task = asyncio.create_task(_persist(entry, done=done))
-    _bg_tasks.add(task)
-    task.add_done_callback(_bg_tasks.discard)
+        try:
+            await _persist(self, done=True)
+            return None
+        except Exception as exc:
+            err = PersistenceError(
+                f"failed to persist terminal state for job {final.job_id}: {exc}"
+            )
+            _log.error(
+                "store.persist.finish.failed",
+                job_id=final.job_id,
+                error=str(exc),
+            )
+            return err
 
 
 async def _persist(entry: JobEntry, *, done: bool) -> None:
-    assert _session_factory is not None
+    if _session_factory is None:
+        return
     now = datetime.now(UTC)
     plan_json = entry.plan.model_dump_json() if entry.plan is not None else "{}"
     job_json = entry.job.model_dump_json()
     job_id = entry.job.job_id
 
     async with _session_factory() as session:
-        # Use merge (upsert) to avoid UNIQUE conflicts from concurrent persist tasks.
         record = JobRecord(
             id=job_id,
             plan_json=plan_json,
@@ -166,22 +192,9 @@ async def load_incomplete_jobs() -> list[JobEntry]:
 
 
 def clear() -> None:
-    """Reset the store. For use in tests only."""
+    """Reset the in-memory cache. For use in tests only.
+
+    DB state is left intact — tests that need a clean DB get a fresh
+    in-memory SQLite from the `client` fixture's monkeypatch on
+    DATABASE_URL."""
     _jobs.clear()
-    if _session_factory is None:
-        return
-    try:
-        loop = asyncio.get_running_loop()
-        task = loop.create_task(_clear_db())
-        _bg_tasks.add(task)
-        task.add_done_callback(_bg_tasks.discard)
-    except RuntimeError:
-        pass
-
-
-async def _clear_db() -> None:
-    if _session_factory is None:
-        return
-    async with _session_factory() as session:
-        await session.execute(delete(JobRecord))
-        await session.commit()

@@ -165,7 +165,7 @@ async def run_job(
 
     # Register in store so the download endpoint can find it.
     entry = _store_mod.create_entry(job, plan=req.plan, spec=req.spec)
-    entry.finish(job)
+    await entry.finish(job)
 
     return job
 
@@ -211,7 +211,7 @@ async def start_job(
 
     async def run_bg() -> None:
         async def on_event(snapshot: JobRun) -> None:
-            entry.push(snapshot)
+            await entry.push(snapshot)
 
         log.info("job.async.start", job_id=job_id, plan_id=req.plan.meta.plan_id)
         try:
@@ -246,13 +246,13 @@ async def start_job(
                     except GitHubError as e:
                         log.warning("job.pr.failed", job_id=job_id, error=str(e))
 
-            entry.finish(final)
+            await entry.finish(final)
         except Exception as exc:
             bad = entry.job.model_copy(deep=True)
             bad.status = JobStatus.FAILED
             bad.error = f"{type(exc).__name__}: {exc}"
             bad.finished_at = datetime.now(UTC)
-            entry.finish(bad)
+            await entry.finish(bad)
             log.error("job.async.error", job_id=job_id, error=str(exc))
         finally:
             log.info("job.async.done", job_id=job_id)
@@ -321,7 +321,7 @@ async def retry_task(
 
     async def run_bg() -> None:
         async def on_event(snapshot: JobRun) -> None:
-            entry.push(snapshot)
+            await entry.push(snapshot)
 
         log.info(
             "job.retry.start",
@@ -343,7 +343,7 @@ async def retry_task(
                 agent_provider_overrides=provider_overrides or None,
                 agent_model_overrides=model_overrides or None,
             )
-            entry.finish(final)
+            await entry.finish(final)
             log.info(
                 "job.retry.finish",
                 job_id=job_id,
@@ -359,7 +359,7 @@ async def retry_task(
                     "finished_at": datetime.now(UTC),
                 }
             )
-            entry.finish(failed)
+            await entry.finish(failed)
 
     background_tasks.add_task(run_bg)
     return {"job_id": job_id, "task_id": task_id}
