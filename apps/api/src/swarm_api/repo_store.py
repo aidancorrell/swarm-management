@@ -18,16 +18,25 @@ def init_repo_store(engine: AsyncEngine, session_factory: async_sessionmaker) ->
     _session_factory = session_factory
 
 
-def get_repo(repo_id: str) -> RepoRecord | None:
-    return _repos.get(repo_id)
+def get_repo(repo_id: str, *, workspace_id: str | None = None) -> RepoRecord | None:
+    """Look up a repo by id. When workspace_id is provided, returns None
+    if the repo belongs to a different workspace."""
+    record = _repos.get(repo_id)
+    if record is None:
+        return None
+    if workspace_id is not None and record.workspace_id != workspace_id:
+        return None
+    return record
 
 
 def upsert_repo(record: RepoRecord) -> None:
     _repos[record.id] = record
 
 
-def list_repos() -> list[RepoRecord]:
-    return list(_repos.values())
+def list_repos(*, workspace_id: str | None = None) -> list[RepoRecord]:
+    if workspace_id is None:
+        return list(_repos.values())
+    return [r for r in _repos.values() if r.workspace_id == workspace_id]
 
 
 async def load_repos() -> None:

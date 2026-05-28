@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     )
     sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
     sentry_environment: str = Field(default="production", alias="SENTRY_ENVIRONMENT")
+    # Shared HS256 secret used to verify JWTs issued by the Next.js auth
+    # layer. When unset, the API runs in single-tenant "solo mode" and
+    # every request is treated as the seeded solo user/workspace — the
+    # behavior self-hosters have today.
+    auth_secret: str = Field(default="", alias="AUTH_SECRET")
+    auth_jwt_algorithm: str = Field(default="HS256", alias="AUTH_JWT_ALGORITHM")
+    auth_jwt_audience: str = Field(default="swarm-api", alias="AUTH_JWT_AUDIENCE")
 
 
 @lru_cache

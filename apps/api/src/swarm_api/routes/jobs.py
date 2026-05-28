@@ -38,6 +38,7 @@ from swarm_core.tools import CodeSearchTool, ToolRegistry, default_registry
 
 from .. import repo_store as _repo_store
 from .. import store as _store_mod
+from ..auth import AuthContext, get_auth_context
 from ..config import get_settings
 from ..deps import get_provider_registry
 from ..logging import get_logger
@@ -106,6 +107,7 @@ async def run_job(
     req: JobRunRequest,
     request: Request,
     provider_registry: ProviderRegistry = Depends(get_provider_registry),
+    ctx: AuthContext = Depends(get_auth_context),
 ) -> JobRun:
     settings = get_settings()
     registry = request.app.state.agent_registry
@@ -164,7 +166,9 @@ async def run_job(
     )
 
     # Register in store so the download endpoint can find it.
-    entry = _store_mod.create_entry(job, plan=req.plan, spec=req.spec)
+    entry = _store_mod.create_entry(
+        job, workspace_id=ctx.workspace_id, plan=req.plan, spec=req.spec
+    )
     await entry.finish(job)
 
     return job
@@ -181,6 +185,7 @@ async def start_job(
     background_tasks: BackgroundTasks,
     request: Request,
     provider_registry: ProviderRegistry = Depends(get_provider_registry),
+    ctx: AuthContext = Depends(get_auth_context),
 ) -> dict:
     settings = get_settings()
     registry = request.app.state.agent_registry
@@ -197,7 +202,9 @@ async def start_job(
             for t in req.plan.dag.tasks
         },
     )
-    entry = _store_mod.create_entry(initial_job, plan=req.plan, spec=req.spec)
+    entry = _store_mod.create_entry(
+        initial_job, workspace_id=ctx.workspace_id, plan=req.plan, spec=req.spec
+    )
 
     tools = _build_tools(req.repo_id)
     runtime = AgentRuntime(client=provider_registry, tools=tools)
@@ -282,11 +289,12 @@ async def retry_task(
     background_tasks: BackgroundTasks,
     request: Request,
     provider_registry: ProviderRegistry = Depends(get_provider_registry),
+    ctx: AuthContext = Depends(get_auth_context),
 ) -> dict:
     settings = get_settings()
     registry = request.app.state.agent_registry
 
-    entry = _store_mod.get_entry(job_id)
+    entry = _store_mod.get_entry(job_id, workspace_id=ctx.workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
     if entry.plan is None:
@@ -366,22 +374,30 @@ async def retry_task(
 
 
 @router.get("", response_model=list[JobRun])
-async def list_jobs() -> list[JobRun]:
-    entries = await _store_mod.list_entries()
+async def list_jobs(
+    ctx: AuthContext = Depends(get_auth_context),
+) -> list[JobRun]:
+    entries = await _store_mod.list_entries(workspace_id=ctx.workspace_id)
     return [e.job for e in sorted(entries, key=lambda e: e.job.started_at, reverse=True)]
 
 
 @router.get("/{job_id}", response_model=JobRun)
-async def get_job(job_id: str) -> JobRun:
-    entry = _store_mod.get_entry(job_id)
+async def get_job(
+    job_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> JobRun:
+    entry = _store_mod.get_entry(job_id, workspace_id=ctx.workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
     return entry.job
 
 
 @router.get("/{job_id}/events")
-async def stream_job_events(job_id: str) -> StreamingResponse:
-    entry = _store_mod.get_entry(job_id)
+async def stream_job_events(
+    job_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> StreamingResponse:
+    entry = _store_mod.get_entry(job_id, workspace_id=ctx.workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
 
@@ -411,8 +427,11 @@ async def stream_job_events(job_id: str) -> StreamingResponse:
 
 
 @router.get("/{job_id}/download")
-async def download_job(job_id: str) -> Response:
-    entry = _store_mod.get_entry(job_id)
+async def download_job(
+    job_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> Response:
+    entry = _store_mod.get_entry(job_id, workspace_id=ctx.workspace_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
     if not entry.done:

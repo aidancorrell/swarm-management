@@ -130,6 +130,7 @@ async def lifespan(app: FastAPI):
     # Postgres gets the solo seed from migration 0002; SQLite gets it here.
     await ensure_solo_tenancy(session_factory)
 
+    app.state.session_factory = session_factory
     _store_mod.init_store(engine, session_factory)
     _repo_store_mod.init_repo_store(engine, session_factory)
     await _repo_store_mod.load_repos()

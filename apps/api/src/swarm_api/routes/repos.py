@@ -13,11 +13,12 @@ import secrets
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 from swarm_core.ingestion.service import ingest_repo
 
 from .. import repo_store as _repo_store
+from ..auth import AuthContext, get_auth_context
 from ..db import RepoRecord
 from ..logging import get_logger
 
@@ -59,7 +60,11 @@ def _record_to_out(r: RepoRecord) -> RepoOut:
 
 
 @router.post("", status_code=202)
-async def ingest(req: IngestRequest, background_tasks: BackgroundTasks) -> RepoOut:
+async def ingest(
+    req: IngestRequest,
+    background_tasks: BackgroundTasks,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> RepoOut:
     if not req.path and not req.url:
         raise HTTPException(400, "Provide path or url")
 
@@ -91,6 +96,7 @@ async def ingest(req: IngestRequest, background_tasks: BackgroundTasks) -> RepoO
 
     record = RepoRecord(
         id=repo_id,
+        workspace_id=ctx.workspace_id,
         name=name,
         path=str(local_path),
         url=url,
@@ -158,21 +164,32 @@ async def ingest(req: IngestRequest, background_tasks: BackgroundTasks) -> RepoO
 
 
 @router.get("", response_model=list[RepoOut])
-async def list_repos() -> list[RepoOut]:
-    return [_record_to_out(r) for r in _repo_store.list_repos()]
+async def list_repos(
+    ctx: AuthContext = Depends(get_auth_context),
+) -> list[RepoOut]:
+    return [
+        _record_to_out(r)
+        for r in _repo_store.list_repos(workspace_id=ctx.workspace_id)
+    ]
 
 
 @router.get("/{repo_id}", response_model=RepoOut)
-async def get_repo(repo_id: str) -> RepoOut:
-    record = _repo_store.get_repo(repo_id)
+async def get_repo(
+    repo_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> RepoOut:
+    record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
         raise HTTPException(404, f"repo {repo_id!r} not found")
     return _record_to_out(record)
 
 
 @router.delete("/{repo_id}", status_code=204)
-async def delete_repo(repo_id: str) -> None:
-    record = _repo_store.get_repo(repo_id)
+async def delete_repo(
+    repo_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> None:
+    record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
         raise HTTPException(404, f"repo {repo_id!r} not found")
     _repo_store._repos.pop(repo_id, None)
@@ -190,8 +207,9 @@ async def search_repo(
     q: str,
     kind: str = "both",
     limit: int = 10,
+    ctx: AuthContext = Depends(get_auth_context),
 ) -> SearchOut:
-    record = _repo_store.get_repo(repo_id)
+    record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
         raise HTTPException(404, f"repo {repo_id!r} not found")
 

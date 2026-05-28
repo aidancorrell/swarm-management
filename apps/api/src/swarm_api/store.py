@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from swarm_core.plans import Plan
 from swarm_core.runs import JobRun, JobStatus
 
-from .db import JobRecord
+from .db import SOLO_WORKSPACE_ID, JobRecord
 from .logging import get_logger
 from .observability import counters
 
@@ -43,6 +43,7 @@ class JobEntry:
     job: JobRun
     plan: Plan | None = None
     spec: str = ""
+    workspace_id: str = SOLO_WORKSPACE_ID
     # Serialised JobRun snapshots in arrival order (transient, not persisted).
     events: list[str] = field(default_factory=list)
     done: bool = False
@@ -99,6 +100,7 @@ async def _persist(entry: JobEntry, *, done: bool) -> None:
     async with _session_factory() as session:
         record = JobRecord(
             id=job_id,
+            workspace_id=entry.workspace_id,
             plan_json=plan_json,
             spec=entry.spec,
             job_json=job_json,
@@ -116,48 +118,74 @@ def init_store(engine: AsyncEngine, session_factory: async_sessionmaker) -> None
     _session_factory = session_factory
 
 
-def create_entry(job: JobRun, *, plan: Plan | None = None, spec: str = "") -> JobEntry:
-    entry = JobEntry(job=job, plan=plan, spec=spec)
+def create_entry(
+    job: JobRun,
+    *,
+    workspace_id: str = SOLO_WORKSPACE_ID,
+    plan: Plan | None = None,
+    spec: str = "",
+) -> JobEntry:
+    entry = JobEntry(job=job, plan=plan, spec=spec, workspace_id=workspace_id)
     _jobs[job.job_id] = entry
     counters.jobs_started_total += 1
     return entry
 
 
-def get_entry(job_id: str) -> JobEntry | None:
-    return _jobs.get(job_id)
-
-
-async def get_entry_async(job_id: str) -> JobEntry | None:
-    """Async variant that falls back to the DB if not in cache."""
+def get_entry(job_id: str, *, workspace_id: str | None = None) -> JobEntry | None:
+    """Look up a job in the in-memory cache. If workspace_id is provided,
+    returns None when the cached entry belongs to a different workspace
+    (treat as not-found from this caller's perspective)."""
     entry = _jobs.get(job_id)
-    if entry is not None:
-        return entry
+    if entry is None:
+        return None
+    if workspace_id is not None and entry.workspace_id != workspace_id:
+        return None
+    return entry
+
+
+async def get_entry_async(
+    job_id: str, *, workspace_id: str | None = None
+) -> JobEntry | None:
+    """Async variant that falls back to the DB if not in cache."""
+    cached = get_entry(job_id, workspace_id=workspace_id)
+    if cached is not None:
+        return cached
     if _session_factory is None:
         return None
     async with _session_factory() as session:
         record = await session.get(JobRecord, job_id)
         if record is None:
             return None
+        if workspace_id is not None and record.workspace_id != workspace_id:
+            return None
         return _hydrate(record)
 
 
-async def list_entries() -> list[JobEntry]:
-    """Return all job entries.
+async def list_entries(*, workspace_id: str | None = None) -> list[JobEntry]:
+    """Return job entries for a workspace.
 
     Always includes in-memory entries first (they have live SSE state),
     then supplements with any DB-only records (jobs from prior runs that
-    were not loaded at startup).
+    were not loaded at startup). When `workspace_id` is None, returns
+    everything — used by internal callers only.
     """
     if _session_factory is None:
-        return list(_jobs.values())
+        live = list(_jobs.values())
+        if workspace_id is None:
+            return live
+        return [e for e in live if e.workspace_id == workspace_id]
 
-    merged: dict[str, JobEntry] = dict(_jobs)
+    merged: dict[str, JobEntry] = {
+        jid: e
+        for jid, e in _jobs.items()
+        if workspace_id is None or e.workspace_id == workspace_id
+    }
 
-    # Pull DB records that are not already in cache (from prior restarts).
     async with _session_factory() as session:
-        result = await session.execute(
-            select(JobRecord).order_by(JobRecord.created_at.desc())
-        )
+        stmt = select(JobRecord).order_by(JobRecord.created_at.desc())
+        if workspace_id is not None:
+            stmt = stmt.where(JobRecord.workspace_id == workspace_id)
+        result = await session.execute(stmt)
         records = result.scalars().all()
     for record in records:
         if record.id not in merged:
@@ -176,7 +204,13 @@ def _hydrate(record: JobRecord) -> JobEntry:
             plan = Plan.model_validate_json(record.plan_json)
         except Exception:
             plan = None
-    return JobEntry(job=job, plan=plan, spec=record.spec, done=record.done)
+    return JobEntry(
+        job=job,
+        plan=plan,
+        spec=record.spec,
+        workspace_id=record.workspace_id,
+        done=record.done,
+    )
 
 
 async def load_incomplete_jobs() -> list[JobEntry]:
