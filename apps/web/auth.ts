@@ -16,6 +16,12 @@ import NextAuth from "next-auth";
 import GitHub from "next-auth/providers/github";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  // Auth.js v5 requires a secret to initialize even when no provider is
+  // actually used. In solo-mode dev we don't sign anyone in, but the
+  // SessionProvider still calls /api/auth/session on mount, which would
+  // 500 without this. Real prod must override via AUTH_SECRET env.
+  secret:
+    process.env.AUTH_SECRET ?? "dev-only-stub-secret-do-not-use-in-prod",
   providers: [
     GitHub({
       clientId: process.env.GITHUB_OAUTH_CLIENT_ID ?? "stub-client-id-replace-me",

@@ -452,6 +452,13 @@ export default function Home() {
             )}
             <WorkspaceSwitcher />
             <Link
+              href="/app/jobs"
+              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              title="Past jobs"
+            >
+              JOBS
+            </Link>
+            <Link
               href="/app/settings"
               className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
               title="Settings"

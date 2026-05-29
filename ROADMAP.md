@@ -351,6 +351,41 @@ values.
   and address any drift between the stubbed types and the real
   next-auth v5 signatures.
 
+### Greenfield is a first-class flow (not just existing-repo)
+- The user reminded me late in this session that swarm has always
+  been about building greenfield projects too, not only modifying
+  existing repos. The architecture already supports it (architect →
+  planner → scaffolder → implementers writes from zero), but the
+  recent product framing leaned hard on the "@swarm on an issue"
+  flow. Landing copy now leads both paths.
+- Things that still need a greenfield-aware pass:
+  1. `/app` prompt form: no visual signal that "no repo selected"
+     means greenfield. Add a small "Greenfield project" badge once
+     the prompt resolves with no repo connected.
+  2. The `auto_pipeline` works for greenfield (no PR step), but the
+     webhook-spawned path always assumes existing repo + PR. Add a
+     `POST /jobs/from-prompt` UI affordance on the home page so
+     non-webhook greenfield runs are one click.
+  3. `/app/jobs/[id]` (D6) shows "Download workspace.zip" for
+     greenfield runs — good. Verify there's no "Open PR" CTA leak
+     when `pr_url` is null.
+
+### D6-followup — Job artifact page polish
+- The `/app/jobs/[id]` page reuses `JobView` and adds an
+  artifact-style header (job id, status, PR / download CTAs).
+  What's still missing:
+  1. **Linkify from the home page job list.** Today the home
+     page's inline job history doesn't navigate to `/app/jobs/[id]`
+     — fix in the existing `app/app/page.tsx` once we touch it
+     again.
+  2. **Spec + plan tabs.** The page only renders the job
+     execution. The spec markdown and the plan DAG that produced
+     it are not surfaced. Easy add once B4-spawn-followup-2
+     (persist intermediate artifacts) lands.
+  3. **Replay / continue-from-here.** No CTA to fork a new job
+     from this one with a tweaked prompt. Useful for greenfield
+     iteration ("the scaffold's almost right, but…").
+
 ### D5-followup — Remove the legacy SettingsPanel dropdown
 - The dedicated settings route lives at `/app/settings` and covers
   identity, workspaces, GitHub installations, secrets, theme, and
