@@ -1,116 +1,116 @@
-# swarm (working title: swarm management)
+# swarm
 
-An open-source, self-hostable platform that orchestrates specialized AI agents
-to autonomously build software from a structured prompt. See
-[`PROJECT_PLAN.md`](./PROJECT_PLAN.md) for the full design.
+> Open-source, self-hostable platform that orchestrates specialised AI
+> agents to build software from a prompt. Greenfield projects from a
+> blank workspace, or feature work on an existing local repo. PR
+> opening is optional (works with a GitHub PAT or a GitHub App when
+> configured).
 
-> **Status:** Phase 0 complete. Phase 1: stages A (planning) + B1
-> (synchronous execution with one implementer agent, `scaffolder`) are in.
-> Four-step UI flow: prompt → spec → plan → execute. Next: Celery + Docker
-> sandbox (B2) + the rest of the agent roster (B3).
-
-## Requirements
-
-- Docker + docker-compose (for the all-in-one path)
-- Or, for local dev without Docker:
-  - Python 3.12 + [`uv`](https://docs.astral.sh/uv/) ≥ 0.5
-  - Node.js ≥ 20 + `pnpm` ≥ 9
-
-## Quick start (Docker)
-
-```bash
-git clone <this-repo> swarm
-cd swarm
-cp .env.example .env
-# Edit .env and set ANTHROPIC_API_KEY
-docker-compose up --build
+```
+prompt → architect → planner → orchestrator → (scaffolder, implementers, tester, reviewer)
+                                                      │
+                                                      ▼
+                                              files on your disk
+                                              or PR on your repo
 ```
 
-Then open:
+## Status (2026-05-29)
 
-- Web UI: <http://localhost:3000>
-- API:    <http://localhost:8000/health>
+Phases 0–5 of the original plan are complete. Phase A foundations
+(Alembic migrations, synchronous job persistence, observability,
+workspace TTL, multi-tenant schema, JWT auth, per-workspace
+secrets) and large swaths of Phase B (GitHub App primitives, webhook
+dispatch, `@swarm` mention pipeline) and Phase C (real
+`text-embedding-3-small` cosine search, auto-embed at ingest, large-
+repo posture) are also in. See [`ROADMAP.md`](./ROADMAP.md) for the
+honest assessment and the punch list of what's still stubbed.
 
-## Local dev (no Docker)
+7 built-in agents in `packages/agents/builtin/`: architect, planner,
+scaffolder, backend-coder, frontend-coder, tester, reviewer.
 
-In one terminal — API:
+Providers wired: Anthropic, OpenAI, Google Gemini, Ollama (per-agent
+selection, with smart retry/backoff for rate limits).
+
+## Get started
+
+5-minute walkthrough is in [`docs/quickstart.md`](./docs/quickstart.md).
+The TL;DR:
 
 ```bash
-cp .env.example .env  # edit ANTHROPIC_API_KEY
-uv sync --extra dev
-uv run --package swarm-api uvicorn swarm_api.main:app --reload --port 8000
-```
-
-In another — web:
-
-```bash
+git clone https://github.com/aidancorrell/swarm-management.git
+cd swarm-management
+uv sync --all-packages --all-extras
 pnpm install
+cp .env.example .env  # set ANTHROPIC_API_KEY
+
+# In two terminals:
+DATABASE_URL="sqlite+aiosqlite:///$(pwd)/local-swarm.db" \
+JOBS_DIR=/tmp/swarm-jobs-local \
+  uv run --package swarm-api uvicorn swarm_api.main:app --reload --port 8000
+
 pnpm --filter @swarm/web dev
 ```
+
+Then open http://localhost:3000.
+
+## Documentation
+
+| Doc | What |
+|---|---|
+| [`docs/quickstart.md`](./docs/quickstart.md) | Clone to working in 5 minutes |
+| [`docs/architecture.md`](./docs/architecture.md) | How a prompt becomes code |
+| [`docs/cli.md`](./docs/cli.md) | `swarm` CLI reference |
+| [`docs/github-app-setup.md`](./docs/github-app-setup.md) | Register the GitHub App for PR + `@swarm` flows |
+| [`ROADMAP.md`](./ROADMAP.md) | Honest assessment + remaining work, plus every active follow-up |
+| [`CLAUDE.md`](./CLAUDE.md) | Project conventions + non-obvious quirks |
+| [`PROJECT_PLAN.md`](./PROJECT_PLAN.md) | Original phase design (historical) |
 
 ## Layout
 
 ```
 apps/
-  api/          # FastAPI backend
-  web/          # Next.js 14 frontend
+  api/         # FastAPI backend (swarm_api)
+  web/         # Next.js 14 App Router (@swarm/web)
 packages/
-  core/         # swarm-core: providers, agent schema, loader, registry
-  agents/       # YAML agent definitions (built-in roster)
-docker/         # Sandbox + db init scripts
-docker-compose.yml
-PROJECT_PLAN.md # source of truth for design + phasing
+  core/        # swarm_core: runtime, orchestrator, providers, tools, ingestion
+  agents/      # YAML agent definitions (builtin/ + community/)
+  sdk/         # swarm-agent CLI (author/validate community agents)
+  cli/         # swarm CLI (scaffold/agents/jobs/registry client)
+docs/          # User-facing docs
+docker/        # Sandbox runner + Postgres init
+ROADMAP.md     # Path from MVP to viable product (current source of truth for prioritisation)
+PROJECT_PLAN.md  # Original phase plan (historical reference)
+CLAUDE.md      # Project conventions
 ```
+
+## Two flavours of running it
+
+### Local dev (recommended for self-host)
+
+See `docs/quickstart.md`. SQLite file-backed, no Docker required.
+
+### Docker (production-ish)
+
+```bash
+cp .env.example .env  # set ANTHROPIC_API_KEY
+make up
+```
+
+Includes Postgres (pgvector), Redis, the API, and the web UI. Every
+service has a healthcheck; `make migrate` applies Alembic. See
+`docker-compose.yml` for the env passthrough surface and
+`compose.override.yml.example` for dev-time hot-reload.
 
 ## Tests
 
 ```bash
-uv run pytest            # all Python tests
-pnpm -r test             # all JS/TS tests (when present)
+uv run pytest             # all Python tests (250+ passing)
+uv run ruff check .       # lint
+pnpm --filter @swarm/web typecheck
 ```
 
-## Phase 0 status — complete
-
-| Deliverable | Status |
-| --- | --- |
-| 1. Monorepo scaffold (pnpm + uv) | ✅ |
-| 2. docker-compose (postgres + pgvector, redis, api, web) | ✅ |
-| 3. FastAPI `/health` + structured logging | ✅ |
-| 4. Next.js prompt → response page wired to API | ✅ |
-| 5. Anthropic provider with streaming `complete()` | ✅ |
-| 6. Agent schema + YAML loader | ✅ (locked) |
-| 7. `architect` built-in agent | ✅ |
-| 8. Web UI → `/agents/architect/run` streaming (markdown) | ✅ |
-
-## Phase 1 status
-
-| Deliverable | Status |
-| --- | --- |
-| 1. Spec editor in web UI (markdown + live preview + approve) | ✅ |
-| 2. `planner` agent (spec → JSON task DAG) | ✅ |
-| 3. Plan view in UI (waves, agent assignments) | ✅ (text-based; force-graph is Phase 2) |
-| 4. Docker sandbox runner | ⏭ B2 (Phase 1 currently uses path-bounded tempdir, no container) |
-| 5. Celery task execution (parallel, DAG-respecting) | ⏭ B2 (B1 runs synchronously) |
-| 6. WebSocket progress streaming | ⏭ B2 (B1 returns final state) |
-| 7. Implementer agents | partial — `scaffolder` ✅, rest ⏭ B3 |
-| 8. Validation: run tests in sandbox | ⏭ B4 |
-| 9. Output: zip + `PROJECT_GUIDE.md` | ⏭ B4 |
-| 10. Read-only spidergraph viz on job page | ⏭ |
-
-### Stage B1 — what works today
-
-- Tool subsystem (`read_file`, `write_file`, `list_files`) with workspace
-  path enforcement (refuses absolute paths and `..` traversal).
-- `AgentRuntime`: runs Anthropic's tool-use loop until `end_turn` or
-  `max_iterations`. Tested with a fake client; no real Anthropic calls
-  exercised yet.
-- Synchronous orchestrator: walks waves; failed/skipped propagation;
-  independent branches keep running on failure.
-- `POST /jobs/run`: accepts validated `Plan` + spec, returns final `JobRun`.
-- Per-job workspace at `JOBS_DIR / <plan_id>`; kept on disk for inspection.
-| 9. `.env.example` | ✅ |
-| 10. Setup README | ✅ |
+CI runs all three on every push — see `.github/workflows/ci.yml`.
 
 ## License
 
-TBD — see PROJECT_PLAN.md ("Open questions").
+TBD — tracked in PROJECT_PLAN.md "Open questions".
