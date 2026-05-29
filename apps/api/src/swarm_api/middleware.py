@@ -1,4 +1,4 @@
-"""Optional API key middleware — enabled when API_KEY env var is set."""
+"""Request-scope middleware: body-size limit + optional API-key check."""
 
 from __future__ import annotations
 
@@ -7,6 +7,41 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .config import get_settings
+
+
+class BodySizeLimitMiddleware(BaseHTTPMiddleware):
+    """Refuse requests whose declared Content-Length exceeds the
+    configured cap. Cheaper than letting the body fill memory before
+    pydantic / FastAPI rejects it. Set `MAX_REQUEST_BODY_BYTES=0` to
+    disable; webhook + health endpoints are exempt either way."""
+
+    _EXEMPT = {"/health", "/ready", "/metrics", "/github/webhook"}
+
+    async def dispatch(self, request: Request, call_next):
+        settings = get_settings()
+        cap = settings.max_request_body_bytes
+        if cap and request.url.path not in self._EXEMPT:
+            raw_len = request.headers.get("content-length")
+            if raw_len is not None:
+                try:
+                    declared = int(raw_len)
+                except ValueError:
+                    return JSONResponse(
+                        {"detail": "invalid Content-Length header"},
+                        status_code=400,
+                    )
+                if declared > cap:
+                    return JSONResponse(
+                        {
+                            "detail": (
+                                f"request body exceeds {cap} bytes "
+                                f"(got {declared}); raise "
+                                "MAX_REQUEST_BODY_BYTES if this is intentional"
+                            )
+                        },
+                        status_code=413,
+                    )
+        return await call_next(request)
 
 _EXEMPT_PATHS = {
     "/health",

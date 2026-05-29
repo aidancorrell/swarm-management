@@ -60,6 +60,13 @@ class Settings(BaseSettings):
     )
     sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
     sentry_environment: str = Field(default="production", alias="SENTRY_ENVIRONMENT")
+    # Reject requests whose declared Content-Length exceeds this byte
+    # count. Default 5 MiB — comfortably above any plan JSON we expect,
+    # tight enough that a malicious / runaway client can't OOM the API
+    # by streaming a huge body. Set to 0 to disable.
+    max_request_body_bytes: int = Field(
+        default=5 * 1024 * 1024, alias="MAX_REQUEST_BODY_BYTES"
+    )
     # Shared HS256 secret used to verify JWTs issued by the Next.js auth
     # layer. When unset, the API runs in single-tenant "solo mode" and
     # every request is treated as the seeded solo user/workspace — the

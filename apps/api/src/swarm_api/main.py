@@ -16,7 +16,7 @@ from . import store as _store_mod
 from .config import get_settings
 from .db import Base, ensure_solo_tenancy, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
-from .middleware import ApiKeyMiddleware
+from .middleware import ApiKeyMiddleware, BodySizeLimitMiddleware
 from .observability import RequestIdMiddleware, init_sentry
 from .routes import (
     agents,
@@ -205,6 +205,11 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(ApiKeyMiddleware)
+    # BodySizeLimit fires before ApiKey so we don't even waste a JWT
+    # decode on a payload we'll refuse anyway. Starlette runs middlewares
+    # in *reverse* registration order, so this `add_middleware` call
+    # needs to come AFTER ApiKey (it lands outside, hitting first).
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(RequestIdMiddleware)
 
     app.include_router(health.router)
