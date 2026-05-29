@@ -4,16 +4,73 @@ Path from late-stage MVP to viable, marketable product. Companion to
 `PROJECT_PLAN.md` (which owns phases 0–5, already complete) — this doc
 owns the post-MVP product roadmap.
 
-## ⚠️ Session handoff (2026-05-28 — read first)
+## ⚠️ Session handoff (2026-05-29 — read first)
 
 Single, focused punch list of what to check, configure, and verify
 after the big push. The detailed "Follow-ups left by stubs" section
 near the bottom of this doc is the authoritative catalogue; this is
 the cheat sheet.
 
-**Current branch:** `main` at `ae4c033` (pushed). 236 backend tests
-pass, ruff clean. Frontend types **not verified locally** — see
-"Known broken locally" below.
+**Current branch:** `main` at `d711d2f` (pushed). **292 backend tests
+pass**, ruff clean, OpenAPI surface snapshot committed. Frontend types
+**not verified locally** — see "Known broken locally" below.
+
+### What changed in the last remote-control batch
+
+Backend solidity work — no UI changes, all testable headlessly:
+
+- **Auto-pipeline end-to-end tests** — 7 tests exercise the full
+  architect → planner → orchestrator chain with queued provider
+  responses, catching the failure modes (empty architect, bad JSON,
+  unknown agent) and the happy-path handoffs.
+- **Webhook dispatch tests** — 7 tests for `@swarm` mention routing
+  (which payloads dispatch, which don't, HMAC failures).
+- **`/ready` endpoint** — separate from `/health`, probes the DB.
+  Returns 503 with per-component status when something's sick.
+- **Body-size limit middleware** — 5 MiB default cap on
+  Content-Length to prevent OOM via massive payloads. Webhook path
+  exempt.
+- **Per-entry asyncio lock on store persistence** — fixes a latent
+  race where concurrent push+finish could UNIQUE-collide on the
+  jobs row. Surfaced while writing concurrency tests.
+- **OpenAPI surface snapshot** — `apps/api/tests/snapshots/openapi_surface.json`
+  catches accidental contract changes. Regenerate intentionally with
+  `UPDATE_OPENAPI_SNAPSHOT=1 uv run pytest …`.
+- **More /metrics** — job duration sums + per-agent invocation
+  counters. The agent counter is wired through a new
+  `Orchestrator(on_agent_invocation=...)` hook so swarm_core stays
+  observability-agnostic.
+- **CLI commands** — `swarm jobs download <id>`, `swarm jobs spec <id>`,
+  `swarm jobs plan <id>`, plus the earlier `swarm scaffold` —
+  every job inspection task is now headless-doable.
+- **Docs** — `docs/quickstart.md`, `docs/architecture.md`,
+  `docs/cli.md`, and a refreshed README. Stale phase-status tables
+  removed.
+- **Greenfield first-class** — `target_dir` field on job requests
+  (with server-side path-traversal validation), GREENFIELD badge in
+  the plan view, prominent workspace-path display on `/app/jobs/<id>`
+  with a Copy button.
+- **Compose hardening** — healthchecks + restart policies on every
+  service, Phase A-C env passthrough, dev-override template at
+  `compose.override.yml.example`.
+
+### Where I'd start verifying when you're back
+
+1. **Smoke the CLI** — `uv run swarm scaffold "build a CLI fortune
+   cookie program" --to ~/scratch/fortune`. If the architect +
+   planner + orchestrator run end-to-end against real Anthropic and
+   write files to `~/scratch/fortune/`, the entire backend stack is
+   genuinely working.
+2. **Verify the OpenAPI snapshot wasn't drifted by my changes** —
+   `uv run pytest apps/api/tests/test_openapi_snapshot.py`. Should
+   pass.
+3. **Check `/ready` against a real Postgres** — `make up`, then
+   `curl localhost:8000/ready`. Should return 200 with
+   `components.database == "ok"`.
+4. **Frontend changes from earlier batches** still need your eyes —
+   the landing page, the `/app/settings` page, the WorkspaceSwitcher,
+   the GREENFIELD badge, the artifact-page workspace path display.
+   Those are unchanged in this batch but unverified visually.
 
 ### 1. Test this first (manual smoke tests, in this order)
 
