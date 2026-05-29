@@ -517,12 +517,14 @@ values.
      a task retry on an existing one. Wire it to look up the related
      JobRun (by branch / head_sha) and call `Orchestrator.retry_task`
      instead, so feedback comments don't re-run the whole pipeline.
-  2. **Intermediate spec/plan aren't persisted** as standalone
-     artifacts — only the final JobRun is. The /jobs/{id} UI shows
-     the live SSE stream during runs but a refresh after the
-     architect step loses that data. Persist spec + plan_json on the
-     JobRecord (or a new ArtifactRecord) so retries from the comment
-     UI work without re-running architect.
+  2. ~~Intermediate spec/plan aren't persisted~~ — they were
+     persisted on `JobRecord.spec` / `JobRecord.plan_json` since A2;
+     just not exposed. Now surfaced via `GET /jobs/<id>/spec`
+     (markdown) and `GET /jobs/<id>/plan` (validated Plan JSON).
+     `apps/web/lib/api.ts` has `getJobSpec` / `getJobPlan` bindings
+     too. The Spec/Plan/Execution tabs on the artifact page are the
+     next visible UX step, but that's UI work and waits until the
+     UI can be visually verified.
   3. **No deduplication / per-installation rate-limit**: a malicious
      `@swarm` storm in one issue spawns unbounded background jobs.
      Add a per-installation concurrency cap before opening to public

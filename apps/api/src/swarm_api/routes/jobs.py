@@ -568,6 +568,49 @@ async def stream_job_events(
     )
 
 
+@router.get("/{job_id}/spec", response_class=Response)
+async def get_job_spec(
+    job_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> Response:
+    """Return the architect-generated spec markdown for a job.
+
+    Persisted on the JobRecord since Phase A2. Useful for post-mortems
+    of failed auto-pipeline runs and for the future "Spec / Plan /
+    Execution" tabs on /app/jobs/<id>.
+    """
+    entry = await _store_mod.get_entry_async(job_id, workspace_id=ctx.workspace_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+    if not entry.spec:
+        raise HTTPException(
+            status_code=404,
+            detail="no spec persisted for this job (started before A2 or pipeline failed before architect ran)",
+        )
+    return Response(content=entry.spec, media_type="text/markdown; charset=utf-8")
+
+
+@router.get("/{job_id}/plan", response_model=Plan)
+async def get_job_plan(
+    job_id: str,
+    ctx: AuthContext = Depends(get_auth_context),
+) -> Plan:
+    """Return the validated `Plan` (DAG + metadata) the job ran against.
+
+    Returns 404 when no plan was persisted (e.g. legacy /jobs/run calls
+    that didn't capture it, or pipeline failures before validation).
+    """
+    entry = await _store_mod.get_entry_async(job_id, workspace_id=ctx.workspace_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
+    if entry.plan is None:
+        raise HTTPException(
+            status_code=404,
+            detail="no plan persisted for this job",
+        )
+    return entry.plan
+
+
 @router.get("/{job_id}/download")
 async def download_job(
     job_id: str,

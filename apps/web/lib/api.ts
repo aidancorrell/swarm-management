@@ -304,6 +304,24 @@ export function downloadJobUrl(jobId: string): string {
   return `${API_URL}/jobs/${jobId}/download`;
 }
 
+export async function getJobSpec(jobId: string): Promise<string | null> {
+  const res = await fetch(`${API_URL}/jobs/${jobId}/spec`, {
+    headers: await apiHeaders(),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.text();
+}
+
+export async function getJobPlan(jobId: string): Promise<Plan | null> {
+  const res = await fetch(`${API_URL}/jobs/${jobId}/plan`, {
+    headers: await apiHeaders(),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
 // ---------------------------------------------------------------------------
 // Task retry
 // ---------------------------------------------------------------------------
