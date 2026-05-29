@@ -14,6 +14,7 @@ once we add tenant scoping.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -47,6 +48,13 @@ class JobEntry:
     # Serialised JobRun snapshots in arrival order (transient, not persisted).
     events: list[str] = field(default_factory=list)
     done: bool = False
+    # Per-entry lock that serialises push/finish against the DB. The
+    # orchestrator drives these sequentially in production, but the
+    # lock is cheap insurance against future callers (retries, parallel
+    # event sources) — and prevents UNIQUE-constraint races where two
+    # concurrent `session.merge` calls both decide INSERT before either
+    # commits. Created lazily so JobEntry stays a plain dataclass.
+    _persist_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     async def push(self, snapshot: JobRun) -> None:
         """Persist an interim snapshot. Errors are logged but not raised —
@@ -54,14 +62,15 @@ class JobEntry:
         since the in-memory state and SSE stream are still consistent."""
         self.job = snapshot
         self.events.append(snapshot.model_dump_json())
-        try:
-            await _persist(self, done=False)
-        except Exception as exc:
-            _log.warning(
-                "store.persist.push.failed",
-                job_id=self.job.job_id,
-                error=str(exc),
-            )
+        async with self._persist_lock:
+            try:
+                await _persist(self, done=False)
+            except Exception as exc:
+                _log.warning(
+                    "store.persist.push.failed",
+                    job_id=self.job.job_id,
+                    error=str(exc),
+                )
 
     async def finish(self, final: JobRun) -> PersistenceError | None:
         """Persist the terminal state. Returns a PersistenceError on failure
@@ -74,19 +83,20 @@ class JobEntry:
             counters.jobs_completed_total += 1
         elif final.status == JobStatus.FAILED:
             counters.jobs_failed_total += 1
-        try:
-            await _persist(self, done=True)
-            return None
-        except Exception as exc:
-            err = PersistenceError(
-                f"failed to persist terminal state for job {final.job_id}: {exc}"
-            )
-            _log.error(
-                "store.persist.finish.failed",
-                job_id=final.job_id,
-                error=str(exc),
-            )
-            return err
+        async with self._persist_lock:
+            try:
+                await _persist(self, done=True)
+                return None
+            except Exception as exc:
+                err = PersistenceError(
+                    f"failed to persist terminal state for job {final.job_id}: {exc}"
+                )
+                _log.error(
+                    "store.persist.finish.failed",
+                    job_id=final.job_id,
+                    error=str(exc),
+                )
+                return err
 
 
 async def _persist(entry: JobEntry, *, done: bool) -> None:
