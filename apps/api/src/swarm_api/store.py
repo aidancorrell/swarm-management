@@ -83,6 +83,14 @@ class JobEntry:
             counters.jobs_completed_total += 1
         elif final.status == JobStatus.FAILED:
             counters.jobs_failed_total += 1
+        # Track wall-clock duration when both ends are populated. We
+        # don't want negative durations from clock skew or partial
+        # snapshots, so cap to >= 0.
+        if final.started_at and final.finished_at:
+            seconds = max(
+                0.0, (final.finished_at - final.started_at).total_seconds()
+            )
+            counters.record_job_duration(final.status.value, seconds)
         async with self._persist_lock:
             try:
                 await _persist(self, done=True)

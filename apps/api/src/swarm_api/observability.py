@@ -27,6 +27,15 @@ class _Counters:
         self.jobs_started_total = 0
         self.jobs_completed_total = 0
         self.jobs_failed_total = 0
+        # Sum + count of job durations (seconds). Together they let
+        # scrapers compute an average; bucketed histograms require a
+        # real Prometheus client which is out of scope for the
+        # in-process variant. Tracked separately for completed vs.
+        # failed because retries skew the distribution.
+        self.jobs_completed_duration_seconds_sum = 0.0
+        self.jobs_failed_duration_seconds_sum = 0.0
+        # Per-agent invocation counter — every time AgentRuntime fires.
+        self.agent_invocations_total: dict[str, int] = {}
 
     def record_request(self, method: str, path: str, status: int) -> None:
         key = f"{method} {path}"
@@ -35,6 +44,17 @@ class _Counters:
             self.requests_errors_total[key] = (
                 self.requests_errors_total.get(key, 0) + 1
             )
+
+    def record_job_duration(self, status: str, seconds: float) -> None:
+        if status == "completed":
+            self.jobs_completed_duration_seconds_sum += seconds
+        elif status == "failed":
+            self.jobs_failed_duration_seconds_sum += seconds
+
+    def record_agent_invocation(self, agent_id: str) -> None:
+        self.agent_invocations_total[agent_id] = (
+            self.agent_invocations_total.get(agent_id, 0) + 1
+        )
 
     def render_prometheus(self) -> str:
         lines: list[str] = []
@@ -61,6 +81,33 @@ class _Counters:
         lines.append("# HELP swarm_jobs_failed_total Jobs that ended in FAILED.")
         lines.append("# TYPE swarm_jobs_failed_total counter")
         lines.append(f"swarm_jobs_failed_total {self.jobs_failed_total}")
+        lines.append(
+            "# HELP swarm_jobs_completed_duration_seconds_sum "
+            "Total wall-clock duration of completed jobs."
+        )
+        lines.append("# TYPE swarm_jobs_completed_duration_seconds_sum counter")
+        lines.append(
+            f"swarm_jobs_completed_duration_seconds_sum "
+            f"{self.jobs_completed_duration_seconds_sum:.3f}"
+        )
+        lines.append(
+            "# HELP swarm_jobs_failed_duration_seconds_sum "
+            "Total wall-clock duration of failed jobs."
+        )
+        lines.append("# TYPE swarm_jobs_failed_duration_seconds_sum counter")
+        lines.append(
+            f"swarm_jobs_failed_duration_seconds_sum "
+            f"{self.jobs_failed_duration_seconds_sum:.3f}"
+        )
+        lines.append(
+            "# HELP swarm_agent_invocations_total "
+            "Agent runtime invocations, labelled by agent id."
+        )
+        lines.append("# TYPE swarm_agent_invocations_total counter")
+        for agent_id, val in sorted(self.agent_invocations_total.items()):
+            lines.append(
+                f'swarm_agent_invocations_total{{agent_id="{agent_id}"}} {val}'
+            )
         return "\n".join(lines) + "\n"
 
 
