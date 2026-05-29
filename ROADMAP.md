@@ -371,11 +371,15 @@ values.
      artifact page has a Copy-path button; a one-click open
      would require a small native helper or a `swarm` CLI
      companion. Punted to Tier 3 "CLI polish."
-  2. **Validate the target_dir path server-side.** Currently
-     we `Path(...).expanduser().resolve()` and write — there's
-     no check that the path is empty / safe / inside an allowed
-     root. Add a guardrail before exposing this outside
-     trusted self-host.
+  2. ~~Validate the target_dir path server-side.~~ Done in
+     `apps/api/src/swarm_api/target_dir.py`:
+     - Rejects empty / sensitive system paths
+       (`/etc`, `/usr`, `/bin`, `/boot`, `/dev`, `/proc`, `/sys`,
+       `/System`, `/Library`, `/var/db`, `/var/log`).
+     - Honors `SWARM_TARGET_DIR_ROOTS` allowlist when set, for
+       multi-tenant deployments.
+     - Tilde expansion + path resolution happens server-side.
+     - 400 from /jobs and /jobs/run with the rejection reason.
   3. ~~CLI affordance: `swarm scaffold "prompt" --to ./path`.~~
      Done — `packages/cli/src/swarm_cli/cli.py:scaffold_cmd` posts
      to /jobs/from-prompt with target_dir, polls until terminal,

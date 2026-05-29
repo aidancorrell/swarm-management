@@ -41,6 +41,7 @@ from .. import auto_pipeline as _auto_pipeline
 from .. import github_app as _github_app
 from .. import repo_store as _repo_store
 from .. import store as _store_mod
+from .. import target_dir as _target_dir
 from ..auth import AuthContext, get_auth_context
 from ..config import get_settings
 from ..db import GitHubInstallationRecord
@@ -176,11 +177,15 @@ async def run_job(
         sandbox_image=settings.sandbox_image,
     )
 
-    workspace = (
-        Path(req.target_dir).expanduser().resolve()
-        if req.target_dir
-        else settings.jobs_dir / req.plan.meta.plan_id
-    )
+    if req.target_dir:
+        try:
+            workspace = _target_dir.resolve_target_dir(
+                req.target_dir, allowlist_roots=settings.target_dir_roots
+            )
+        except _target_dir.TargetDirError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        workspace = settings.jobs_dir / req.plan.meta.plan_id
     log.info(
         "job.run.start",
         plan_id=req.plan.meta.plan_id,
@@ -264,11 +269,15 @@ async def start_job(
     registry = request.app.state.agent_registry
 
     job_id = secrets.token_hex(8)
-    workspace = (
-        Path(req.target_dir).expanduser().resolve()
-        if req.target_dir
-        else settings.jobs_dir / job_id
-    )
+    if req.target_dir:
+        try:
+            workspace = _target_dir.resolve_target_dir(
+                req.target_dir, allowlist_roots=settings.target_dir_roots
+            )
+        except _target_dir.TargetDirError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        workspace = settings.jobs_dir / job_id
     initial_job = JobRun(
         job_id=job_id,
         plan_id=req.plan.meta.plan_id,

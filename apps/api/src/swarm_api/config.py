@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     # per-workspace secrets at rest. When unset, the /secrets routes
     # return 503 — the backend refuses to store plaintext.
     secrets_master_key: str = Field(default="", alias="SECRETS_MASTER_KEY")
+    # Colon-separated list of absolute directory roots that user-supplied
+    # `target_dir` values must fall under. Empty (default) means the
+    # validator only blocks obvious sensitive paths but otherwise trusts
+    # the caller — fine for single-user self-host. Set this to lock the
+    # write surface down for multi-tenant deployments. Example:
+    #   SWARM_TARGET_DIR_ROOTS=/home/swarm/projects:/srv/swarm
+    target_dir_roots: str = Field(default="", alias="SWARM_TARGET_DIR_ROOTS")
     # GitHub App credentials (Phase B1). The numeric ID + private key
     # (PEM, with literal newlines) are needed to mint App JWTs and
     # exchange them for installation access tokens. When unset, the
