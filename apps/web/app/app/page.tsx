@@ -633,25 +633,27 @@ function JobHistory({ jobs }: { jobs: JobRun[] }) {
               j.status === "running"   ? "badge-running"   :
               "badge-pending";
             return (
-              <li
-                key={j.job_id}
-                className="flex items-center justify-between gap-3 p-2"
-                style={{
-                  background: "var(--bg-deep)",
-                  border: "1px solid var(--border-hi)",
-                  fontSize: "0.7em",
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={cn(statusClass, "badge")} style={{ fontSize: "0.85em", padding: "1px 6px" }}>
-                    {j.status.toUpperCase()}
+              <li key={j.job_id}>
+                <Link
+                  href={`/app/jobs/${j.job_id}`}
+                  className="flex items-center justify-between gap-3 p-2 hover:opacity-100"
+                  style={{
+                    background: "var(--bg-deep)",
+                    border: "1px solid var(--border-hi)",
+                    fontSize: "0.7em",
+                  }}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className={cn(statusClass, "badge")} style={{ fontSize: "0.85em", padding: "1px 6px" }}>
+                      {j.status.toUpperCase()}
+                    </span>
+                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>{j.job_id}</span>
+                    <span style={{ color: "var(--text-dim)" }}>{done}/{total}</span>
+                  </div>
+                  <span style={{ color: "var(--text-dim)", opacity: 0.7 }}>
+                    {new Date(j.started_at).toLocaleString()}
                   </span>
-                  <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>{j.job_id}</span>
-                  <span style={{ color: "var(--text-dim)" }}>{done}/{total}</span>
-                </div>
-                <span style={{ color: "var(--text-dim)", opacity: 0.7 }}>
-                  {new Date(j.started_at).toLocaleString()}
-                </span>
+                </Link>
               </li>
             );
           })}

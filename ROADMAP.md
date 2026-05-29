@@ -374,10 +374,9 @@ values.
 - The `/app/jobs/[id]` page reuses `JobView` and adds an
   artifact-style header (job id, status, PR / download CTAs).
   What's still missing:
-  1. **Linkify from the home page job list.** Today the home
-     page's inline job history doesn't navigate to `/app/jobs/[id]`
-     — fix in the existing `app/app/page.tsx` once we touch it
-     again.
+  1. ~~Linkify from the home page job list.~~ Done — the
+     RECENT JOBS panel on `/app` now navigates to
+     `/app/jobs/[id]`.
   2. **Spec + plan tabs.** The page only renders the job
      execution. The spec markdown and the plan DAG that produced
      it are not surfaced. Easy add once B4-spawn-followup-2
