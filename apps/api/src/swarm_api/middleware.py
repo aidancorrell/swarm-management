@@ -9,18 +9,21 @@ from starlette.responses import JSONResponse
 from .config import get_settings
 
 
+_BODY_LIMIT_EXEMPT: frozenset[str] = frozenset(
+    {"/health", "/ready", "/metrics", "/github/webhook"}
+)
+
+
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
     """Refuse requests whose declared Content-Length exceeds the
     configured cap. Cheaper than letting the body fill memory before
     pydantic / FastAPI rejects it. Set `MAX_REQUEST_BODY_BYTES=0` to
     disable; webhook + health endpoints are exempt either way."""
 
-    _EXEMPT = {"/health", "/ready", "/metrics", "/github/webhook"}
-
     async def dispatch(self, request: Request, call_next):
         settings = get_settings()
         cap = settings.max_request_body_bytes
-        if cap and request.url.path not in self._EXEMPT:
+        if cap and request.url.path not in _BODY_LIMIT_EXEMPT:
             raw_len = request.headers.get("content-length")
             if raw_len is not None:
                 try:
