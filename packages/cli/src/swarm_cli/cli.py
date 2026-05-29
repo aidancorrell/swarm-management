@@ -5,6 +5,9 @@ Commands:
   swarm agents install <id>       — install a community agent
   swarm jobs list                 — list recent jobs
   swarm jobs status <job-id>      — show a job's status
+  swarm jobs download <id>        — extract a job's workspace.zip
+  swarm jobs spec <id>            — print the architect spec for a job
+  swarm jobs plan <id>            — print the validated plan JSON
   swarm scaffold "<prompt>"       — end-to-end prompt → scaffolded project
   swarm run "<prompt>"            — run the architect agent
   swarm registry list             — browse the community registry
@@ -12,8 +15,10 @@ Commands:
 
 from __future__ import annotations
 
+import io
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import click
@@ -179,6 +184,117 @@ def jobs_list(ctx: click.Context) -> None:
         )
 
     console.print(table)
+
+
+@jobs.command("download")
+@click.argument("job_id")
+@click.option(
+    "--to",
+    "target_dir",
+    default=None,
+    help="Directory to extract the workspace into. Defaults to ./<job_id>/. Required for greenfield runs; existing-repo runs you usually just want the PR.",
+)
+@click.option(
+    "--zip",
+    "as_zip",
+    is_flag=True,
+    default=False,
+    help="Save the raw .zip instead of extracting. Combine with --to for a custom path.",
+)
+@click.pass_context
+def jobs_download(
+    ctx: click.Context, job_id: str, target_dir: str | None, as_zip: bool
+) -> None:
+    """Pull a job's workspace from the API. Useful when the job ran in
+    a hosted/Docker setup and the files aren't already on your disk —
+    or when you want to grab a snapshot to share."""
+    api_url = _api_url(ctx.obj)
+    url = f"{api_url}/jobs/{job_id}/download"
+
+    try:
+        resp = httpx.get(url, timeout=60.0)
+    except httpx.ConnectError:
+        console.print(f"[red]Cannot connect to API at {api_url}[/red]")
+        sys.exit(1)
+
+    if resp.status_code == 404:
+        console.print(f"[red]Job {job_id!r} not found.[/red]")
+        sys.exit(1)
+    if resp.status_code == 409:
+        console.print(f"[yellow]Job {job_id!r} hasn't finished yet.[/yellow]")
+        sys.exit(2)
+    if resp.status_code != 200:
+        console.print(f"[red]API error {resp.status_code}: {resp.text}[/red]")
+        sys.exit(1)
+
+    raw = resp.content
+
+    if as_zip:
+        dest_zip = Path(target_dir).expanduser() if target_dir else Path(
+            f"./{job_id}.zip"
+        )
+        dest_zip.parent.mkdir(parents=True, exist_ok=True)
+        dest_zip.write_bytes(raw)
+        console.print(f"[green]Wrote zip to {dest_zip}[/green]")
+        return
+
+    dest_dir = (
+        Path(target_dir).expanduser().resolve()
+        if target_dir
+        else Path(f"./{job_id}").resolve()
+    )
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    extracted = 0
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        for member in zf.namelist():
+            zf.extract(member, dest_dir)
+            extracted += 1
+    console.print(
+        f"[green]Extracted {extracted} entries to {dest_dir}[/green]"
+    )
+
+
+@jobs.command("spec")
+@click.argument("job_id")
+@click.pass_context
+def jobs_spec(ctx: click.Context, job_id: str) -> None:
+    """Print the architect-generated spec markdown for a job."""
+    api_url = _api_url(ctx.obj)
+    try:
+        resp = httpx.get(f"{api_url}/jobs/{job_id}/spec", timeout=15.0)
+    except httpx.ConnectError:
+        console.print(f"[red]Cannot connect to API at {api_url}[/red]")
+        sys.exit(1)
+    if resp.status_code == 404:
+        console.print(f"[yellow]No spec persisted for {job_id!r}.[/yellow]")
+        sys.exit(2)
+    if resp.status_code != 200:
+        console.print(f"[red]API error {resp.status_code}: {resp.text}[/red]")
+        sys.exit(1)
+    # Plain print so the output is pipeable (e.g. `swarm jobs spec X | glow`).
+    print(resp.text)
+
+
+@jobs.command("plan")
+@click.argument("job_id")
+@click.pass_context
+def jobs_plan(ctx: click.Context, job_id: str) -> None:
+    """Print the validated Plan JSON for a job."""
+    import json as _json
+
+    api_url = _api_url(ctx.obj)
+    try:
+        resp = httpx.get(f"{api_url}/jobs/{job_id}/plan", timeout=15.0)
+    except httpx.ConnectError:
+        console.print(f"[red]Cannot connect to API at {api_url}[/red]")
+        sys.exit(1)
+    if resp.status_code == 404:
+        console.print(f"[yellow]No plan persisted for {job_id!r}.[/yellow]")
+        sys.exit(2)
+    if resp.status_code != 200:
+        console.print(f"[red]API error {resp.status_code}: {resp.text}[/red]")
+        sys.exit(1)
+    print(_json.dumps(resp.json(), indent=2))
 
 
 @jobs.command("status")

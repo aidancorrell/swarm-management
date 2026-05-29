@@ -200,6 +200,107 @@ def test_scaffold_success(tmp_path) -> None:
     assert "README.md" in result.output
 
 
+def test_jobs_spec_outputs_markdown() -> None:
+    """`swarm jobs spec <id>` pipes the architect spec to stdout."""
+    spec_response = MagicMock()
+    spec_response.status_code = 200
+    spec_response.text = "# Spec\n\nThe thing.\n"
+
+    with patch("swarm_cli.cli.httpx.get", return_value=spec_response):
+        runner = CliRunner()
+        result = runner.invoke(main, ["jobs", "spec", "job-x"])
+
+    assert result.exit_code == 0
+    assert "# Spec" in result.output
+    assert "The thing." in result.output
+
+
+def test_jobs_spec_404_exits_2() -> None:
+    bad = MagicMock()
+    bad.status_code = 404
+    bad.text = "no spec"
+
+    with patch("swarm_cli.cli.httpx.get", return_value=bad):
+        runner = CliRunner()
+        result = runner.invoke(main, ["jobs", "spec", "job-x"])
+
+    assert result.exit_code == 2
+    assert "No spec persisted" in result.output
+
+
+def test_jobs_plan_outputs_json() -> None:
+    plan_response = _make_mock_response(
+        {"dag": {"tasks": []}, "meta": {"plan_id": "p1"}}
+    )
+
+    with patch("swarm_cli.cli.httpx.get", return_value=plan_response):
+        runner = CliRunner()
+        result = runner.invoke(main, ["jobs", "plan", "job-x"])
+
+    assert result.exit_code == 0
+    assert '"plan_id": "p1"' in result.output
+
+
+def test_jobs_download_extracts_zip(tmp_path) -> None:
+    """`swarm jobs download <id> --to <dir>` extracts the workspace.zip
+    payload into the target dir."""
+    import io
+    import zipfile
+
+    # Build a tiny zip in memory.
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("README.md", "hello world")
+        zf.writestr("src/main.py", "print('hi')")
+    zip_bytes = buf.getvalue()
+
+    download_resp = MagicMock()
+    download_resp.status_code = 200
+    download_resp.content = zip_bytes
+
+    out = tmp_path / "out"
+    with patch("swarm_cli.cli.httpx.get", return_value=download_resp):
+        runner = CliRunner()
+        result = runner.invoke(
+            main, ["jobs", "download", "job-x", "--to", str(out)]
+        )
+
+    assert result.exit_code == 0, result.output
+    assert (out / "README.md").read_text() == "hello world"
+    assert (out / "src" / "main.py").read_text() == "print('hi')"
+
+
+def test_jobs_download_zip_mode_writes_archive(tmp_path) -> None:
+    """`swarm jobs download <id> --zip --to <path>` writes the raw archive."""
+    download_resp = MagicMock()
+    download_resp.status_code = 200
+    download_resp.content = b"PK\x03\x04fake-zip"
+
+    dest = tmp_path / "snapshot.zip"
+    with patch("swarm_cli.cli.httpx.get", return_value=download_resp):
+        runner = CliRunner()
+        result = runner.invoke(
+            main, ["jobs", "download", "job-x", "--zip", "--to", str(dest)]
+        )
+
+    assert result.exit_code == 0
+    assert dest.read_bytes() == b"PK\x03\x04fake-zip"
+
+
+def test_jobs_download_409_when_unfinished() -> None:
+    """`swarm jobs download <id>` for a still-running job exits 2."""
+    pending = MagicMock()
+    pending.status_code = 409
+    pending.text = "job has not finished yet"
+
+    with patch("swarm_cli.cli.httpx.get", return_value=pending):
+        runner = CliRunner()
+        result = runner.invoke(main, ["jobs", "download", "job-x"])
+
+    assert result.exit_code == 2
+    assert "hasn't finished" in result.output
+
+
 def test_scaffold_failure_exits_2(tmp_path) -> None:
     """A FAILED terminal status produces exit code 2 and prints the error."""
     target = tmp_path / "doomed"
