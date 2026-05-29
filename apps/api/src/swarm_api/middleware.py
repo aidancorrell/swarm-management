@@ -8,7 +8,6 @@ from starlette.responses import JSONResponse
 
 from .config import get_settings
 
-
 _BODY_LIMIT_EXEMPT: frozenset[str] = frozenset(
     {"/health", "/ready", "/metrics", "/github/webhook"}
 )
