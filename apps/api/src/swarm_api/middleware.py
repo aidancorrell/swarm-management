@@ -10,6 +10,7 @@ from .config import get_settings
 
 _EXEMPT_PATHS = {
     "/health",
+    "/ready",
     "/metrics",
     "/docs",
     "/openapi.json",
