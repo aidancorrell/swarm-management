@@ -386,6 +386,24 @@ values.
      and prints the top-level entries that landed. Test coverage:
      happy path + failed-job → exit 2.
 
+### E1-followup — Compose hardening polish
+- The base `docker-compose.yml` is hardened (healthchecks on every
+  service, `restart: unless-stopped`, env passthrough for every
+  Phase A–C var with sensible defaults, pinned non-`:latest`
+  tags, `web depends_on api: condition: service_healthy`). A dev
+  override template lives at `compose.override.yml.example`.
+- Still to do for a production hosting story:
+  1. **Digest-pin image tags.** `pgvector/pgvector:pg16` and
+     `redis:7.4-alpine` should reference specific
+     `@sha256:…` digests so a registry-side retag can't change
+     what we run.
+  2. **Add a `swarm-sandbox` service or make the sandbox image
+     a build target.** Today `make sandbox` builds the sandbox
+     image locally; in compose-only deployments it has to be
+     pulled or built separately.
+  3. **Add resource limits** (`cpus`, `mem_limit`) so a runaway
+     agent loop can't take down the host.
+
 ### D4-followup — Sweep absolute-pixel font sizes in components
 - Studio base bumped to 15px; arcade themes still 10-13px (intentional
   retro aesthetic). What still needs auditing:

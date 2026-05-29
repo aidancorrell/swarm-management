@@ -1,0 +1,40 @@
+# Dev-time docker-compose overrides.
+#
+# Copy to `compose.override.yml` (gitignored) and edit. Docker Compose
+# auto-merges `compose.override.yml` with the base file when you run
+# `docker compose up`, so you don't have to pass `-f` flags.
+#
+# Common dev tweaks:
+# - Mount source so hot reload works inside the container.
+# - Lower log verbosity / enable pretty-printed logs.
+# - Pin to alternate ports if 8000/3000 conflict.
+
+services:
+  api:
+    environment:
+      LOG_JSON: "false"  # readable console logs in dev
+      LOG_LEVEL: DEBUG
+    # Mount source for hot reload. uvicorn --reload watches /app.
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      - ./packages/core/src:/app/packages/core/src
+      - ./packages/agents:/app/packages/agents:ro
+    command:
+      [
+        "uvicorn",
+        "swarm_api.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--reload",
+      ]
+
+  web:
+    # Next.js dev server has its own watcher. Mount source so changes
+    # in the host filesystem trigger rebuilds inside the container.
+    volumes:
+      - ./apps/web/app:/app/apps/web/app
+      - ./apps/web/components:/app/apps/web/components
+      - ./apps/web/lib:/app/apps/web/lib
+    command: ["npm", "run", "dev"]

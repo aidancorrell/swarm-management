@@ -1,8 +1,23 @@
 name: swarm
 
+# Production-ish docker-compose for the swarm stack.
+#
+# Image tags are pinned to specific versions (not `:latest`) so a
+# `docker compose pull` upgrade is intentional, not accidental.
+# Replacing them with digest-pinned references (`@sha256:…`) is a
+# noted hardening follow-up in ROADMAP §E1-followup.
+#
+# Healthchecks gate `depends_on` so `compose up` doesn't race the
+# API into a not-yet-ready Postgres. The web service also waits on
+# the API being healthy before accepting traffic.
+#
+# For dev with hot reload, drop a `compose.override.yml` next to
+# this file (gitignored) — Compose merges it automatically.
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-swarm}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-swarm}
@@ -17,9 +32,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
+    restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -29,16 +46,68 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 5s
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
     environment:
+      # Required (compose refuses to start if unset)
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is required}
+
+      # DB / cache
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-swarm}:${POSTGRES_PASSWORD:-swarm}@postgres:5432/${POSTGRES_DB:-swarm}
       REDIS_URL: redis://redis:6379/0
+
+      # Optional provider keys (silently fall through if unset)
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+
+      # Auth + multi-tenancy (Phase A1). Leave unset for solo-mode.
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-swarm-api}
+      AUTH_JWT_ALGORITHM: ${AUTH_JWT_ALGORITHM:-HS256}
+
+      # Secrets (Phase A3) — required to use /secrets, otherwise 503
+      SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY:-}
+
+      # GitHub App (Phase B). Leave unset to disable the App flow;
+      # the legacy GITHUB_TOKEN PAT path keeps working.
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_APP_NAME: ${GITHUB_APP_NAME:-}
+      GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8000}
+
+      # Greenfield write guardrails (target_dir validator)
+      SWARM_TARGET_DIR_ROOTS: ${SWARM_TARGET_DIR_ROOTS:-}
+
+      # Repo ingestion knobs
+      SWARM_MAX_FILE_SIZE: ${SWARM_MAX_FILE_SIZE:-}
+
+      # Workspace lifecycle
+      JOBS_TTL_HOURS: ${JOBS_TTL_HOURS:-168}
+      WORKSPACE_CLEANUP_INTERVAL_SECONDS: ${WORKSPACE_CLEANUP_INTERVAL_SECONDS:-3600}
+
+      # Observability
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_JSON: ${LOG_JSON:-true}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+
+      # CORS (JSON list literal)
+      CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:3000"]}
+
+      # Single-API-key fallback for self-host CI / scripts
+      API_KEY: ${API_KEY:-}
+
+      # Sandbox mode for tool execution (path | docker)
+      SANDBOX_MODE: ${SANDBOX_MODE:-path}
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-swarm-sandbox:latest}
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on:
@@ -48,18 +117,43 @@ services:
         condition: service_healthy
     volumes:
       - ./packages/agents:/app/packages/agents:ro
+      # Workspace dir — persisted so jobs survive container restarts
+      # and the cleanup loop has something to prune.
+      - swarm-jobs:/tmp/swarm-jobs
+    healthcheck:
+      # Inline Python avoids depending on curl/wget being in the image.
+      # The /health endpoint is exempted from API-key auth (middleware.py).
+      test:
+        ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=2).status==200 else 1)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
 
   web:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
 
 volumes:
   postgres-data:
   redis-data:
+  swarm-jobs:
