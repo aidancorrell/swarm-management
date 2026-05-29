@@ -370,6 +370,21 @@ values.
      greenfield runs — good. Verify there's no "Open PR" CTA leak
      when `pr_url` is null.
 
+### D4-followup — Sweep absolute-pixel font sizes in components
+- Studio base bumped to 15px; arcade themes still 10-13px (intentional
+  retro aesthetic). What still needs auditing:
+  1. Inline `style={{ fontSize: "0.65em" }}` (and similar hardcoded
+     em / px values) in `apps/web/app/app/page.tsx` and several
+     components shrinks text *below* the new 15px base, which
+     re-creates the readability problem. Find-replace these to use
+     a smaller set of named sizes that scale with the theme.
+  2. Mobile sweep: `apps/web/components/AgentRoster.tsx` uses
+     `overflow-x-auto` but the row content still gets cramped at
+     narrow widths — switch to a stacked layout below `sm`.
+  3. Test contrast across all 8 themes once `D4-pt2` lands.
+     Studio + Washi pass; the dark themes (Terminal, Tokyo) need
+     spot checks.
+
 ### D6-followup — Job artifact page polish
 - The `/app/jobs/[id]` page reuses `JobView` and adds an
   artifact-style header (job id, status, PR / download CTAs).

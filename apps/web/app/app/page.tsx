@@ -477,7 +477,7 @@ export default function Home() {
       <StepperRail steps={railSteps} onJump={jumpToSection} />
 
       {/* Main sections */}
-      <main className="relative">
+      <main id="main-content" className="relative">
         {/* ── Stage 1: Prompt ── */}
         <SectionShell
           id="prompt"

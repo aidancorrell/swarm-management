@@ -18,6 +18,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `(function(){var t=localStorage.getItem('swarm_theme')||'studio';document.documentElement.dataset.theme=t;})();`,
           }}
         />
+        <a href="#main-content" className="skip-link">
+          Skip to main content
+        </a>
         <SessionProviderWrapper>
           <ToastProvider>{children}</ToastProvider>
         </SessionProviderWrapper>

@@ -39,7 +39,10 @@ export default function LandingPage() {
       </header>
 
       {/* Hero */}
-      <section className="max-w-3xl mx-auto px-6 pt-20 pb-16 text-center">
+      <section
+        id="main-content"
+        className="max-w-3xl mx-auto px-6 pt-20 pb-16 text-center"
+      >
         <p className="text-xs uppercase tracking-widest opacity-60 mb-6">
           Open-source · self-hostable
         </p>
