@@ -18,14 +18,9 @@ def test_ready_returns_ok_with_working_db(client: TestClient) -> None:
 def test_ready_returns_503_when_db_broken(client: TestClient) -> None:
     """If the session factory raises, /ready degrades to 503 with a
     diagnostic component map."""
-    # Replace the session factory with one whose engine is disposed —
-    # any subsequent operation raises.
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    bad_engine = create_async_engine("sqlite+aiosqlite:///nonexistent/path/db")
-
-    # We need to actually break the factory's execute. Easiest: swap
-    # in a factory that raises on enter.
+    # Swap in a factory that raises on call — simulates a totally
+    # broken DB connection (engine disposed, pool exhausted, etc.).
     class _BrokenFactory:
         def __call__(self):
             raise RuntimeError("DB intentionally broken for test")
@@ -40,10 +35,3 @@ def test_ready_returns_503_when_db_broken(client: TestClient) -> None:
         assert "error" in body["components"]["database"]
     finally:
         client.app.state.session_factory = original
-        # Make sure the bad engine doesn't leak.
-        import asyncio
-
-        try:
-            asyncio.run(bad_engine.dispose())
-        except Exception:
-            pass
