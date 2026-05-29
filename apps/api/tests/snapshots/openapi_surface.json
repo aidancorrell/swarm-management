@@ -1,0 +1,514 @@
+{
+  "/agents": {
+    "get": {
+      "operation_id": "list_agents_agents_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/agents/{agent_id}": {
+    "get": {
+      "operation_id": "get_agent_agents__agent_id__get",
+      "parameters": [
+        "path:agent_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/agents/{agent_id}/run": {
+    "post": {
+      "operation_id": "run_agent_agents__agent_id__run_post",
+      "parameters": [
+        "path:agent_id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/auth/provision-user": {
+    "post": {
+      "operation_id": "provision_user_auth_provision_user_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/estimate": {
+    "post": {
+      "operation_id": "estimate_cost_estimate_post",
+      "parameters": [],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/github/app": {
+    "get": {
+      "operation_id": "app_info_github_app_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/github/install/callback": {
+    "get": {
+      "operation_id": "install_callback_github_install_callback_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "query:installation_id",
+        "query:setup_action"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/github/installations": {
+    "get": {
+      "operation_id": "list_workspace_installations_github_installations_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/github/webhook": {
+    "post": {
+      "operation_id": "webhook_github_webhook_post",
+      "parameters": [
+        "header:x-github-delivery",
+        "header:x-github-event",
+        "header:x-hub-signature-256"
+      ],
+      "request_body": [],
+      "responses": [
+        "204",
+        "422"
+      ]
+    }
+  },
+  "/health": {
+    "get": {
+      "operation_id": "health_health_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/jobs": {
+    "get": {
+      "operation_id": "list_jobs_jobs_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "post": {
+      "operation_id": "start_job_jobs_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    }
+  },
+  "/jobs/from-prompt": {
+    "post": {
+      "operation_id": "from_prompt_jobs_from_prompt_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    }
+  },
+  "/jobs/run": {
+    "post": {
+      "operation_id": "run_job_jobs_run_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}": {
+    "get": {
+      "operation_id": "get_job_jobs__job_id__get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}/download": {
+    "get": {
+      "operation_id": "download_job_jobs__job_id__download_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}/events": {
+    "get": {
+      "operation_id": "stream_job_events_jobs__job_id__events_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}/plan": {
+    "get": {
+      "operation_id": "get_job_plan_jobs__job_id__plan_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}/spec": {
+    "get": {
+      "operation_id": "get_job_spec_jobs__job_id__spec_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/jobs/{job_id}/tasks/{task_id}/retry": {
+    "post": {
+      "operation_id": "retry_task_jobs__job_id__tasks__task_id__retry_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:job_id",
+        "path:task_id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    }
+  },
+  "/me": {
+    "get": {
+      "operation_id": "me_me_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/metrics": {
+    "get": {
+      "operation_id": "metrics_metrics_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/plans/validate": {
+    "post": {
+      "operation_id": "validate_plan_plans_validate_post",
+      "parameters": [],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/ready": {
+    "get": {
+      "operation_id": "ready_ready_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/registry": {
+    "get": {
+      "operation_id": "get_registry_registry_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/registry/install": {
+    "post": {
+      "operation_id": "install_agent_registry_install_post",
+      "parameters": [],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/registry/installed": {
+    "get": {
+      "operation_id": "list_installed_registry_installed_get",
+      "parameters": [],
+      "request_body": [],
+      "responses": [
+        "200"
+      ]
+    }
+  },
+  "/repos": {
+    "get": {
+      "operation_id": "list_repos_repos_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "post": {
+      "operation_id": "ingest_repos_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "202",
+        "422"
+      ]
+    }
+  },
+  "/repos/{repo_id}": {
+    "delete": {
+      "operation_id": "delete_repo_repos__repo_id__delete",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:repo_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "204",
+        "422"
+      ]
+    },
+    "get": {
+      "operation_id": "get_repo_repos__repo_id__get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:repo_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/repos/{repo_id}/embed": {
+    "post": {
+      "operation_id": "embed_repo_chunks_repos__repo_id__embed_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:repo_id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/repos/{repo_id}/search": {
+    "get": {
+      "operation_id": "search_repo_repos__repo_id__search_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:repo_id",
+        "query:kind",
+        "query:limit",
+        "query:q",
+        "query:semantic"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  },
+  "/secrets": {
+    "get": {
+      "operation_id": "list_secrets_secrets_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    },
+    "post": {
+      "operation_id": "put_secret_secrets_post",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [
+        "application/json"
+      ],
+      "responses": [
+        "204",
+        "422"
+      ]
+    }
+  },
+  "/secrets/{name}": {
+    "delete": {
+      "operation_id": "delete_secret_secrets__name__delete",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id",
+        "path:name"
+      ],
+      "request_body": [],
+      "responses": [
+        "204",
+        "422"
+      ]
+    }
+  },
+  "/workspaces": {
+    "get": {
+      "operation_id": "list_workspaces_workspaces_get",
+      "parameters": [
+        "header:authorization",
+        "header:x-workspace-id"
+      ],
+      "request_body": [],
+      "responses": [
+        "200",
+        "422"
+      ]
+    }
+  }
+}
