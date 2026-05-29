@@ -126,7 +126,6 @@ def test_issue_comment_with_swarm_mention_dispatches(webhook_client) -> None:
 
         # Background task dispatch happens via asyncio.create_task —
         # give the loop a tick so the task starts before we assert.
-        webhook_client.app.state  # touch state to ensure app exists
         asyncio.run(asyncio.sleep(0.05))
 
     # Pipeline got called with the prompt extracted from the comment.
