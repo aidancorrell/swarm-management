@@ -57,6 +57,10 @@ export default function Home() {
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(null);
   const [ingestingRepo, setIngestingRepo] = useState(false);
   const [openPr, setOpenPr] = useState(false);
+  // Greenfield target directory: when no repo is connected, this is
+  // where the orchestrator writes the scaffolded project. Empty string
+  // falls back to JOBS_DIR/<job_id>.
+  const [targetDir, setTargetDir] = useState("");
   const [showRegistry, setShowRegistry] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -350,15 +354,13 @@ export default function Home() {
     abortRef.current = controller;
 
     try {
-      const { job_id } = await startJob(
-        plan.plan,
-        spec,
-        providerOverrides,
-        selectedRepoId ?? undefined,
+      const { job_id } = await startJob(plan.plan, spec, {
+        agentProviderOverrides: providerOverrides,
+        agentModelOverrides: modelOverrides,
+        repoId: selectedRepoId ?? undefined,
         openPr,
-        undefined,
-        modelOverrides,
-      );
+        targetDir: targetDir || undefined,
+      });
 
       for await (const snapshot of streamJobEvents(job_id, { signal: controller.signal })) {
         setJob(snapshot);
@@ -592,6 +594,48 @@ export default function Home() {
               />
               OPEN GITHUB PR ON COMPLETION
             </label>
+          )}
+          {plan && !selectedRepoId && (
+            <div
+              className="pixel-box-raised p-3"
+              style={{ fontSize: "0.8em", color: "var(--text-dim)" }}
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <span
+                  className="badge"
+                  style={{
+                    fontSize: "0.85em",
+                    padding: "1px 6px",
+                    background: "color-mix(in srgb, var(--green-bright) 18%, transparent)",
+                    color: "var(--green-bright)",
+                    border: "1px solid var(--green-bright)",
+                  }}
+                >
+                  GREENFIELD
+                </span>
+                <span>
+                  No repo connected — the orchestrator scaffolds a new project from scratch.
+                </span>
+              </div>
+              <label className="flex items-center gap-2 mt-2">
+                <span style={{ minWidth: 110 }}>TARGET DIRECTORY:</span>
+                <input
+                  type="text"
+                  value={targetDir}
+                  onChange={(e) => setTargetDir(e.target.value)}
+                  placeholder={`(defaults to ${
+                    typeof window !== "undefined" ? "$JOBS_DIR/<job_id>" : "scratch"
+                  })`}
+                  className="input-pixel flex-1"
+                  style={{ fontSize: "0.95em", fontFamily: "var(--font-mono)" }}
+                />
+              </label>
+              <p style={{ fontSize: "0.85em", opacity: 0.7, marginTop: 6 }}>
+                Absolute path. Tip: <code>~/projects/my-new-thing</code> works
+                (tildes are expanded server-side). Leave empty to write to a
+                scratch directory you can browse from the job page later.
+              </p>
+            </div>
           )}
         </SectionShell>
 

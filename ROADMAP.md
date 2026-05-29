@@ -352,23 +352,34 @@ values.
   next-auth v5 signatures.
 
 ### Greenfield is a first-class flow (not just existing-repo)
-- The user reminded me late in this session that swarm has always
-  been about building greenfield projects too, not only modifying
-  existing repos. The architecture already supports it (architect →
-  planner → scaffolder → implementers writes from zero), but the
-  recent product framing leaned hard on the "@swarm on an issue"
-  flow. Landing copy now leads both paths.
-- Things that still need a greenfield-aware pass:
-  1. `/app` prompt form: no visual signal that "no repo selected"
-     means greenfield. Add a small "Greenfield project" badge once
-     the prompt resolves with no repo connected.
-  2. The `auto_pipeline` works for greenfield (no PR step), but the
-     webhook-spawned path always assumes existing repo + PR. Add a
-     `POST /jobs/from-prompt` UI affordance on the home page so
-     non-webhook greenfield runs are one click.
-  3. `/app/jobs/[id]` (D6) shows "Download workspace.zip" for
-     greenfield runs — good. Verify there's no "Open PR" CTA leak
-     when `pr_url` is null.
+- Landing copy leads with both paths. The /app flow now:
+  - Renders a green "GREENFIELD" badge + target-dir picker on the
+    plan page when no repo is connected.
+  - Accepts `target_dir` on the job request so the orchestrator
+    writes the scaffolded project to a user-chosen absolute path
+    instead of `/tmp/swarm-jobs/...`. Tildes expand server-side.
+  - `/app/jobs/[id]` shows the absolute workspace path
+    prominently with a "Copy path" affordance — agents write to
+    disk directly, the .zip download stays as a secondary
+    "for sharing" option (caption updated to that effect).
+  - The PromptForm cold-start now offers 4 curated sample prompts
+    when the textarea is empty, so first-time greenfield users
+    aren't staring at an empty box.
+
+- Still on the punch list:
+  1. **macOS "Open in Finder" / VS Code launch.** Today the
+     artifact page has a Copy-path button; a one-click open
+     would require a small native helper or a `swarm` CLI
+     companion. Punted to Tier 3 "CLI polish."
+  2. **Validate the target_dir path server-side.** Currently
+     we `Path(...).expanduser().resolve()` and write — there's
+     no check that the path is empty / safe / inside an allowed
+     root. Add a guardrail before exposing this outside
+     trusted self-host.
+  3. **CLI affordance: `swarm scaffold "prompt" --to ./path`**.
+     Same effect as filling in the target_dir field via the
+     web, but from a terminal. Item 9 of the focused-mode
+     roadmap.
 
 ### D4-followup — Sweep absolute-pixel font sizes in components
 - Studio base bumped to 15px; arcade themes still 10-13px (intentional

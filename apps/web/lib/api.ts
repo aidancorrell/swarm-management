@@ -209,14 +209,22 @@ export interface JobRun {
 // Jobs — async (Phase 1 B2)
 // ---------------------------------------------------------------------------
 
+export interface StartJobOptions {
+  repoId?: string;
+  openPr?: boolean;
+  prTitle?: string;
+  /** Absolute path the orchestrator should write into. When set,
+   *  takes precedence over JOBS_DIR/<job_id>. Greenfield self-host
+   *  users typically set this to where they want the project to land. */
+  targetDir?: string;
+  agentProviderOverrides?: Record<string, string>;
+  agentModelOverrides?: Record<string, string>;
+}
+
 export async function startJob(
   plan: Plan,
   spec: string,
-  agentProviderOverrides: Record<string, string> = {},
-  repoId?: string,
-  openPr?: boolean,
-  prTitle?: string,
-  agentModelOverrides: Record<string, string> = {},
+  options: StartJobOptions = {},
 ): Promise<{ job_id: string; plan_id: string }> {
   const res = await fetch(`${API_URL}/jobs`, {
     method: "POST",
@@ -224,11 +232,12 @@ export async function startJob(
     body: JSON.stringify({
       plan,
       spec,
-      agent_provider_overrides: agentProviderOverrides,
-      agent_model_overrides: agentModelOverrides,
-      repo_id: repoId ?? null,
-      open_pr: openPr ?? false,
-      pr_title: prTitle ?? null,
+      agent_provider_overrides: options.agentProviderOverrides ?? {},
+      agent_model_overrides: options.agentModelOverrides ?? {},
+      repo_id: options.repoId ?? null,
+      open_pr: options.openPr ?? false,
+      pr_title: options.prTitle ?? null,
+      target_dir: options.targetDir ?? null,
     }),
   });
   if (!res.ok) {

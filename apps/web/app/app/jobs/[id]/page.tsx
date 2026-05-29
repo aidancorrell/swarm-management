@@ -147,53 +147,84 @@ function ArtifactHeader({ jobId, job }: { jobId: string; job: JobRun | null }) {
   const hasPr = Boolean(job?.pr_url);
   const isTerminal = job ? TERMINAL.has(job.status) : false;
   const isGreenfield = !hasPr && isTerminal;
+  const workspacePath = job?.workspace ?? null;
+  const toast = useToast();
+
+  async function copyPath() {
+    if (!workspacePath) return;
+    try {
+      await navigator.clipboard.writeText(workspacePath);
+      toast.success("Workspace path copied.");
+    } catch {
+      toast.error("Couldn't copy — your browser blocked clipboard access.");
+    }
+  }
 
   return (
-    <header className="flex items-start justify-between gap-4 flex-wrap">
-      <div>
-        <div className="flex items-center gap-3 mb-1 text-xs opacity-60 font-mono">
-          <Link href="/app" className="hover:opacity-100">
-            ← app
-          </Link>
-          <span>/</span>
-          <Link href="/app/jobs" className="hover:opacity-100">
-            jobs
-          </Link>
-          <span>/</span>
-          <span>{jobId.slice(0, 12)}</span>
+    <header className="flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <div className="flex items-center gap-3 mb-1 text-xs opacity-60 font-mono">
+            <Link href="/app" className="hover:opacity-100">
+              ← app
+            </Link>
+            <span>/</span>
+            <Link href="/app/jobs" className="hover:opacity-100">
+              jobs
+            </Link>
+            <span>/</span>
+            <span>{jobId.slice(0, 12)}</span>
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            Job <span className="font-mono opacity-70">{jobId}</span>
+          </h1>
+          {job && (
+            <p className="text-sm opacity-70 mt-1">
+              {job.plan_id !== "(pending)" ? `plan ${job.plan_id} · ` : ""}
+              <StatusBadge status={status} />
+              {isGreenfield ? " · greenfield run" : ""}
+            </p>
+          )}
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Job <span className="font-mono opacity-70">{jobId}</span>
-        </h1>
-        {job && (
-          <p className="text-sm opacity-70 mt-1">
-            {job.plan_id !== "(pending)" ? `plan ${job.plan_id} · ` : ""}
-            <StatusBadge status={status} />
-            {isGreenfield ? " · greenfield run" : ""}
-          </p>
-        )}
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {hasPr && job?.pr_url && (
+            <a
+              href={job.pr_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 border border-current text-sm hover:bg-[var(--accent,#000)] hover:text-[var(--bg-deep,#fff)] transition-colors"
+            >
+              View PR ↗
+            </a>
+          )}
+          {isTerminal && (
+            <a
+              href={downloadJobUrl(jobId)}
+              className="px-3 py-1.5 border border-current text-sm hover:bg-[var(--accent,#000)] hover:text-[var(--bg-deep,#fff)] transition-colors"
+              title="Zip download — handy for sharing, not needed for self-host"
+            >
+              Download .zip
+            </a>
+          )}
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        {hasPr && job?.pr_url && (
-          <a
-            href={job.pr_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 border border-current text-sm hover:bg-[var(--accent,#000)] hover:text-[var(--bg-deep,#fff)] transition-colors"
+      {/* Where the files actually live. The single biggest UX clarification
+          for self-host: agents write directly to disk, no download required. */}
+      {workspacePath && (
+        <div className="border border-current p-3 flex items-center gap-3 flex-wrap text-sm">
+          <span className="opacity-60 uppercase text-xs">workspace</span>
+          <code className="flex-1 font-mono break-all">{workspacePath}</code>
+          <button
+            type="button"
+            onClick={copyPath}
+            className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
           >
-            View PR ↗
-          </a>
-        )}
-        {isTerminal && (
-          <a
-            href={downloadJobUrl(jobId)}
-            className="px-3 py-1.5 border border-current text-sm hover:bg-[var(--accent,#000)] hover:text-[var(--bg-deep,#fff)] transition-colors"
-          >
-            Download workspace.zip
-          </a>
-        )}
-      </div>
+            Copy path
+          </button>
+        </div>
+      )}
     </header>
   );
 }

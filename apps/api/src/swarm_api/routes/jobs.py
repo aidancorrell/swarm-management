@@ -65,6 +65,12 @@ class JobRunRequest(BaseModel):
     pr_title: str | None = None  # defaults to plan_id if None
     pr_target_branch: str = "main"
     pr_draft: bool = False
+    # Optional absolute path the orchestrator should write into instead
+    # of `$JOBS_DIR/<job_id>`. Most useful for greenfield self-host runs
+    # — the user picks where the scaffolded project lands so they don't
+    # have to `mv` it out of `/tmp` afterwards. None falls back to the
+    # default (scratch under JOBS_DIR).
+    target_dir: str | None = None
 
 
 async def _resolve_github_token(
@@ -170,7 +176,11 @@ async def run_job(
         sandbox_image=settings.sandbox_image,
     )
 
-    workspace = settings.jobs_dir / req.plan.meta.plan_id
+    workspace = (
+        Path(req.target_dir).expanduser().resolve()
+        if req.target_dir
+        else settings.jobs_dir / req.plan.meta.plan_id
+    )
     log.info(
         "job.run.start",
         plan_id=req.plan.meta.plan_id,
@@ -254,12 +264,17 @@ async def start_job(
     registry = request.app.state.agent_registry
 
     job_id = secrets.token_hex(8)
+    workspace = (
+        Path(req.target_dir).expanduser().resolve()
+        if req.target_dir
+        else settings.jobs_dir / job_id
+    )
     initial_job = JobRun(
         job_id=job_id,
         plan_id=req.plan.meta.plan_id,
         status=JobStatus.PENDING,
         started_at=datetime.now(UTC),
-        workspace=str(settings.jobs_dir / job_id),
+        workspace=str(workspace),
         tasks={
             t.id: TaskRun(task_id=t.id, agent_id=t.agent_id)
             for t in req.plan.dag.tasks
@@ -277,7 +292,9 @@ async def start_job(
         sandbox_mode=settings.sandbox_mode,
         sandbox_image=settings.sandbox_image,
     )
-    workspace = settings.jobs_dir / job_id
+    # `workspace` was already resolved above (target_dir override vs.
+    # JOBS_DIR/<job_id>). Don't reassign — that would silently drop the
+    # user's target_dir.
 
     async def run_bg() -> None:
         async def on_event(snapshot: JobRun) -> None:
