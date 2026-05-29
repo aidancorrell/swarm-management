@@ -139,6 +139,9 @@ async def ingest(
                 files=len(result.files),
                 symbols=len(result.symbols),
                 chunks=len(result.chunks),
+                skipped_ignored=result.skipped_ignored,
+                skipped_oversize=result.skipped_oversize,
+                skipped_unreadable=result.skipped_unreadable,
             )
 
             # Embed chunks before persisting so the column lands populated.
