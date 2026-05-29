@@ -159,3 +159,76 @@ def test_api_url_env_var() -> None:
     assert mock_get.called
     call_url = mock_get.call_args[0][0]
     assert "myserver:9000" in call_url
+
+
+def test_scaffold_success(tmp_path) -> None:
+    """End-to-end scaffold: post + list + status polls return success."""
+    target = tmp_path / "new-project"
+    target.mkdir()
+    (target / "README.md").write_text("hello")
+
+    post_response = _make_mock_response({"workspace_id": "solo-default"})
+    list_response = _make_mock_response([{"job_id": "job-1"}])
+    status_response = _make_mock_response(
+        {
+            "job_id": "job-1",
+            "status": "completed",
+            "tasks": {},
+        }
+    )
+
+    with (
+        patch("swarm_cli.cli.httpx.post", return_value=post_response),
+        patch(
+            "swarm_cli.cli.httpx.get",
+            side_effect=[list_response, status_response],
+        ),
+    ):
+        runner = CliRunner()
+        result = runner.invoke(
+            main,
+            ["scaffold", "build a CLI", "--to", str(target)],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "completed" in result.output
+    # Rich wraps long paths across lines in the terminal; strip
+    # whitespace before checking the resolved path appears.
+    assert str(target.resolve()) in result.output.replace("\n", "")
+    # The top-level entries listing should include the README we
+    # planted as a sanity-check shim.
+    assert "README.md" in result.output
+
+
+def test_scaffold_failure_exits_2(tmp_path) -> None:
+    """A FAILED terminal status produces exit code 2 and prints the error."""
+    target = tmp_path / "doomed"
+    target.mkdir()
+
+    post_response = _make_mock_response({"workspace_id": "solo-default"})
+    list_response = _make_mock_response([{"job_id": "job-2"}])
+    status_response = _make_mock_response(
+        {
+            "job_id": "job-2",
+            "status": "failed",
+            "error": "planner produced bad JSON",
+            "tasks": {},
+        }
+    )
+
+    with (
+        patch("swarm_cli.cli.httpx.post", return_value=post_response),
+        patch(
+            "swarm_cli.cli.httpx.get",
+            side_effect=[list_response, status_response],
+        ),
+    ):
+        runner = CliRunner()
+        result = runner.invoke(
+            main,
+            ["scaffold", "build a CLI", "--to", str(target)],
+        )
+
+    assert result.exit_code == 2
+    assert "failed" in result.output
+    assert "planner produced bad JSON" in result.output

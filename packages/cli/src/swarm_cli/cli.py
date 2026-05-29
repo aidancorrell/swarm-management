@@ -5,6 +5,7 @@ Commands:
   swarm agents install <id>       — install a community agent
   swarm jobs list                 — list recent jobs
   swarm jobs status <job-id>      — show a job's status
+  swarm scaffold "<prompt>"       — end-to-end prompt → scaffolded project
   swarm run "<prompt>"            — run the architect agent
   swarm registry list             — browse the community registry
 """
@@ -12,6 +13,8 @@ Commands:
 from __future__ import annotations
 
 import sys
+import time
+from pathlib import Path
 
 import click
 import httpx
@@ -254,6 +257,123 @@ def run_cmd(ctx: click.Context, prompt: str, agent: str) -> None:
     except httpx.ConnectError:
         console.print(f"[red]Cannot connect to API at {api_url}[/red]")
         sys.exit(1)
+
+
+# ---------------------------------------------------------------------------
+# scaffold (greenfield prompt → project)
+# ---------------------------------------------------------------------------
+
+
+@main.command("scaffold")
+@click.argument("prompt")
+@click.option(
+    "--to",
+    "target_dir",
+    required=True,
+    help="Absolute path the scaffolded project should be written to.",
+)
+@click.option(
+    "--poll-interval",
+    default=2.0,
+    show_default=True,
+    help="Seconds between status polls while the job runs.",
+)
+@click.pass_context
+def scaffold_cmd(
+    ctx: click.Context, prompt: str, target_dir: str, poll_interval: float
+) -> None:
+    """End-to-end greenfield run: prompt → architect → planner → scaffold.
+
+    Submits to POST /jobs/from-prompt with target_dir set, then polls the
+    job until terminal. On success prints the absolute path where the
+    project was written. Equivalent to filling in the web UI and clicking
+    "Execute" — useful when you'd rather stay in the terminal.
+    """
+    target_path = Path(target_dir).expanduser().resolve()
+    console.print(f"[cyan]Scaffolding to {target_path}…[/cyan]")
+    console.print(f"[dim]Prompt:[/dim] {prompt}\n")
+
+    api_url = _api_url(ctx.obj)
+    try:
+        resp = httpx.post(
+            f"{api_url}/jobs/from-prompt",
+            json={"prompt": prompt, "target_dir": str(target_path)},
+            timeout=30.0,
+        )
+        resp.raise_for_status()
+    except httpx.ConnectError:
+        console.print(f"[red]Cannot connect to API at {api_url}[/red]")
+        sys.exit(1)
+    except httpx.HTTPStatusError as exc:
+        console.print(f"[red]API error {exc.response.status_code}: {exc.response.text}[/red]")
+        sys.exit(1)
+
+    body = resp.json()
+    console.print(
+        f"[green]Accepted.[/green] Workspace will be at: {target_path}\n"
+    )
+
+    # The pipeline creates its own job; we have to find it via the
+    # listing API since /from-prompt only returns workspace_id.
+    job_id = _wait_for_pipeline_job(ctx.obj, body.get("workspace_id"))
+    if job_id is None:
+        console.print("[red]Timed out waiting for the pipeline to create a job.[/red]")
+        sys.exit(1)
+    console.print(f"[dim]Job id:[/dim] {job_id}\n")
+
+    last_status = None
+    while True:
+        resp = _get(ctx.obj, f"/jobs/{job_id}")
+        job = resp.json()
+        status = job.get("status")
+        if status != last_status:
+            console.print(f"[cyan]→ {status}[/cyan]")
+            last_status = status
+        if status in {"completed", "failed", "cancelled"}:
+            break
+        time.sleep(poll_interval)
+
+    if status == "completed":
+        console.print(f"\n[green]✓ Wrote project to {target_path}[/green]")
+        # Best-effort: list a few top-level files so the user knows what
+        # to look at first.
+        try:
+            entries = sorted(target_path.iterdir())[:10]
+            if entries:
+                console.print("[dim]Top-level entries:[/dim]")
+                for entry in entries:
+                    marker = "/" if entry.is_dir() else ""
+                    console.print(f"  {entry.name}{marker}")
+        except Exception:
+            pass
+        sys.exit(0)
+    else:
+        err = job.get("error") or "(no error message)"
+        console.print(f"\n[red]Job ended in {status}: {err}[/red]")
+        sys.exit(2)
+
+
+def _wait_for_pipeline_job(
+    ctx_obj: dict, workspace_id: str | None, attempts: int = 20
+) -> str | None:
+    """Poll /jobs until the auto-pipeline registers its job entry.
+
+    /jobs/from-prompt returns 202 immediately without a job_id (the
+    pipeline creates the entry asynchronously). We find the newest job
+    in the workspace and assume it's ours. Good enough for a CLI that
+    one user invokes synchronously; race-prone for parallel users.
+    """
+    for _ in range(attempts):
+        try:
+            resp = httpx.get(f"{_api_url(ctx_obj)}/jobs", timeout=10.0)
+            jobs = resp.json()
+        except httpx.HTTPError:
+            time.sleep(0.5)
+            continue
+        if jobs:
+            return jobs[0].get("job_id")
+        time.sleep(0.5)
+    return None
 
 
 # ---------------------------------------------------------------------------

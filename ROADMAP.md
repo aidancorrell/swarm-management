@@ -376,10 +376,11 @@ values.
      no check that the path is empty / safe / inside an allowed
      root. Add a guardrail before exposing this outside
      trusted self-host.
-  3. **CLI affordance: `swarm scaffold "prompt" --to ./path`**.
-     Same effect as filling in the target_dir field via the
-     web, but from a terminal. Item 9 of the focused-mode
-     roadmap.
+  3. ~~CLI affordance: `swarm scaffold "prompt" --to ./path`.~~
+     Done — `packages/cli/src/swarm_cli/cli.py:scaffold_cmd` posts
+     to /jobs/from-prompt with target_dir, polls until terminal,
+     and prints the top-level entries that landed. Test coverage:
+     happy path + failed-job → exit 2.
 
 ### D4-followup — Sweep absolute-pixel font sizes in components
 - Studio base bumped to 15px; arcade themes still 10-13px (intentional
