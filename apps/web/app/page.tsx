@@ -44,12 +44,14 @@ export default function LandingPage() {
           Open-source · self-hostable
         </p>
         <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight mb-6">
-          A coding swarm for your repo.
+          From prompt to PR, or prompt to project.
         </h1>
         <p className="text-lg opacity-80 max-w-2xl mx-auto leading-relaxed mb-10">
           swarm orchestrates specialised agents — architect, planner,
-          implementers, tester, reviewer — to ship features from a prompt.
-          Drop a comment on any GitHub issue and let the bots open the PR.
+          scaffolder, implementers, tester, reviewer — to either bootstrap a
+          new codebase or ship features on an existing one. Start from a
+          blank workspace, or drop a comment on any GitHub issue and let the
+          bots open the PR.
         </p>
         <div className="flex items-center justify-center gap-3 flex-wrap">
           <Link
@@ -71,8 +73,12 @@ export default function LandingPage() {
       <section className="max-w-5xl mx-auto px-6 pb-20">
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
           <Feature
+            title="Greenfield projects from a prompt"
+            body="Describe what you want — the architect drafts a spec, the planner produces a DAG, the scaffolder lays down the project, and the implementers fill it in. Zero starter files required."
+          />
+          <Feature
             title="Mention @swarm in any issue"
-            body="The GitHub App turns issue comments into running jobs. Prompt → architect → planner → orchestrator → PR, all without leaving the issue."
+            body="The GitHub App turns issue comments into running jobs on existing repos. Prompt → architect → planner → orchestrator → PR, all without leaving the issue."
           />
           <Feature
             title="Multi-provider"
@@ -89,10 +95,6 @@ export default function LandingPage() {
           <Feature
             title="Bring your own agents"
             body="Author new agent roles in YAML, publish to the community registry, install with one click."
-          />
-          <Feature
-            title="No black box"
-            body="Full SSE stream of every tool call, prompt, and decision. Retry any failed task with the error context attached."
           />
         </div>
       </section>

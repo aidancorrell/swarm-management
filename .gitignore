@@ -45,3 +45,7 @@ logs/
 
 # Local working notes (per-session context for Claude Code)
 context.md
+
+# Local SQLite test DBs
+*.db
+local-swarm.db
