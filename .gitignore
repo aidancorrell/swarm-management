@@ -49,3 +49,6 @@ context.md
 # Local SQLite test DBs
 *.db
 local-swarm.db
+
+# Dev docker-compose overrides (template at compose.override.yml.example)
+compose.override.yml
