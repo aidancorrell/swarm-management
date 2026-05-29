@@ -177,10 +177,19 @@ async def run_full_pipeline(
     try:
         dag = TaskDag.model_validate(dag_json)
         agent_registry = request.app.state.agent_registry
-        unknown = dag.validate_against_registry({a.id for a in agent_registry.list()})
-        if unknown:
+        unknown_task_ids = dag.validate_against_registry(
+            {a.id for a in agent_registry.list()}
+        )
+        if unknown_task_ids:
+            # Surface both the offending task ids AND the agent ids
+            # they tried to reference — much easier to debug than just
+            # "task t1 has an unknown agent".
+            unknown_agents = sorted(
+                {t.agent_id for t in dag.tasks if t.id in unknown_task_ids}
+            )
             raise RuntimeError(
-                f"planner produced tasks for unknown agents: {sorted(unknown)}"
+                f"planner produced tasks for unknown agents: {unknown_agents} "
+                f"(in tasks {sorted(unknown_task_ids)})"
             )
         plan = Plan(
             dag=dag,
