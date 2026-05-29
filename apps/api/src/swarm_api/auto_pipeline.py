@@ -217,6 +217,8 @@ async def run_full_pipeline(
     await entry.push(placeholder)
 
     # --- 4. Orchestrator -----------------------------------------------
+    from .observability import counters as _obs_counters
+
     tools = default_registry()
     runtime = AgentRuntime(client=provider_registry, tools=tools)
     orchestrator = Orchestrator(
@@ -224,6 +226,7 @@ async def run_full_pipeline(
         agents=request.app.state.agent_registry,
         sandbox_mode=settings.sandbox_mode,
         sandbox_image=settings.sandbox_image,
+        on_agent_invocation=_obs_counters.record_agent_invocation,
     )
 
     async def _proxy_event(snapshot: JobRun) -> None:

@@ -84,11 +84,14 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
                 client = AsyncAnthropic(api_key=settings.anthropic_api_key)
                 tools = default_registry()
                 runtime = AgentRuntime(client=client, tools=tools)
+                from .observability import counters as _obs_counters
+
                 orchestrator = Orchestrator(
                     runtime=runtime,
                     agents=app.state.agent_registry,
                     sandbox_mode=settings.sandbox_mode,
                     sandbox_image=settings.sandbox_image,
+                    on_agent_invocation=_obs_counters.record_agent_invocation,
                 )
                 workspace = settings.jobs_dir / ent.job.job_id
 

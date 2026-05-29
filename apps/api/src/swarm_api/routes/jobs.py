@@ -47,6 +47,7 @@ from ..config import get_settings
 from ..db import GitHubInstallationRecord
 from ..deps import get_provider_registry
 from ..logging import get_logger
+from ..observability import counters as _observability_counters
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 log = get_logger(__name__)
@@ -175,6 +176,7 @@ async def run_job(
         agents=registry,
         sandbox_mode=settings.sandbox_mode,
         sandbox_image=settings.sandbox_image,
+        on_agent_invocation=_observability_counters.record_agent_invocation,
     )
 
     if req.target_dir:
@@ -300,6 +302,7 @@ async def start_job(
         agents=registry,
         sandbox_mode=settings.sandbox_mode,
         sandbox_image=settings.sandbox_image,
+        on_agent_invocation=_observability_counters.record_agent_invocation,
     )
     # `workspace` was already resolved above (target_dir override vs.
     # JOBS_DIR/<job_id>). Don't reassign — that would silently drop the
@@ -426,6 +429,7 @@ async def retry_task(
         agents=registry,
         sandbox_mode=settings.sandbox_mode,
         sandbox_image=settings.sandbox_image,
+        on_agent_invocation=_observability_counters.record_agent_invocation,
     )
     workspace = settings.jobs_dir / job_id
 

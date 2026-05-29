@@ -38,11 +38,17 @@ class Orchestrator:
         agents: AgentRegistry,
         sandbox_mode: str = "direct",
         sandbox_image: str = "swarm-sandbox:latest",
+        on_agent_invocation: Callable[[str], None] | None = None,
     ) -> None:
         self._runtime = runtime
         self._agents = agents
         self._sandbox_mode = sandbox_mode
         self._sandbox_image = sandbox_image
+        # Sync callback fired once per agent invocation (before the
+        # runtime call). Kept simple sync — observability counter
+        # increments don't need an awaitable. Keeps swarm_core
+        # independent of swarm_api's observability primitives.
+        self._on_agent_invocation = on_agent_invocation
 
     async def run(
         self,
@@ -327,6 +333,14 @@ class Orchestrator:
         async def _on_status(msg: str) -> None:
             tr.current_action = msg
             await _emit(on_event, job)
+
+        if self._on_agent_invocation is not None:
+            # Observability is best-effort; never break a real run
+            # because a counter increment raised.
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                self._on_agent_invocation(task.agent_id)
 
         try:
             result = await self._runtime.run(
