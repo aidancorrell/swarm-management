@@ -61,9 +61,20 @@ class Orchestrator:
         max_tokens_per_task: int = 8192,
         agent_provider_overrides: dict[str, str] | None = None,
         agent_model_overrides: dict[str, str] | None = None,
+        max_concurrency: int | None = None,
     ) -> JobRun:
         workspace = workspace.resolve()
         workspace.mkdir(parents=True, exist_ok=True)
+
+        # Optional cap on how many agents run at once within a wave. None
+        # (or <= 0) means unbounded — every runnable task in the wave fires
+        # together. A positive value gates each task behind a shared
+        # semaphore, useful for taming provider rate limits / cost.
+        sem = (
+            asyncio.Semaphore(max_concurrency)
+            if max_concurrency and max_concurrency > 0
+            else None
+        )
 
         job = JobRun(
             job_id=job_id if job_id is not None else secrets.token_hex(8),
@@ -112,9 +123,10 @@ class Orchestrator:
                 runnable.append(task)
 
             if runnable:
-                await asyncio.gather(
-                    *[
-                        self._run_task(
+
+                async def _run_guarded(t: TaskNode) -> None:
+                    if sem is None:
+                        await self._run_task(
                             task=t,
                             job=job,
                             spec=spec,
@@ -125,9 +137,21 @@ class Orchestrator:
                             agent_provider_overrides=agent_provider_overrides or {},
                             agent_model_overrides=agent_model_overrides or {},
                         )
-                        for t in runnable
-                    ]
-                )
+                        return
+                    async with sem:
+                        await self._run_task(
+                            task=t,
+                            job=job,
+                            spec=spec,
+                            workspace=workspace,
+                            on_event=on_event,
+                            max_tokens=max_tokens_per_task,
+                            task_by_id=task_by_id,
+                            agent_provider_overrides=agent_provider_overrides or {},
+                            agent_model_overrides=agent_model_overrides or {},
+                        )
+
+                await asyncio.gather(*[_run_guarded(t) for t in runnable])
 
         any_failed = any(
             t.status in {TaskStatus.FAILED, TaskStatus.SKIPPED}
