@@ -71,8 +71,8 @@ export function PlanView({
         if (plan) {
           const original = plan.plan.dag.tasks.find((t) => t.id === taskId)?.agent_id;
           if (original === newAgentId) {
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars
-            const { [taskId]: _, ...rest } = next;
+            const rest = { ...next };
+            delete rest[taskId];
             return rest;
           }
         }
