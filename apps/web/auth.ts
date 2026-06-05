@@ -34,8 +34,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async jwt({ token, profile, account }) {
       if (profile && account) {
         // Stable id format the backend uses to key UserRecord rows.
-        token.sub = `github:${(profile as { id: number }).id}`;
-        token.github_id = String((profile as { id: number }).id);
+        token.sub = `github:${(profile as unknown as { id: number }).id}`;
+        token.github_id = String((profile as unknown as { id: number }).id);
         token.github_login = (profile as { login?: string }).login;
       }
       return token;

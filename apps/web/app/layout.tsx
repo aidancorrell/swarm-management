@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SessionProviderWrapper } from "@/components/SessionProviderWrapper";
 import { ToastProvider } from "@/components/Toast";
 import "./globals.css";
+import "./design-system.css";
 
 export const metadata: Metadata = {
   title: "swarm",
