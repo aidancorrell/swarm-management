@@ -28,7 +28,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from swarm_core.orchestrator import Orchestrator
 from swarm_core.plans import Plan
@@ -73,6 +73,11 @@ class JobRunRequest(BaseModel):
     # have to `mv` it out of `/tmp` afterwards. None falls back to the
     # default (scratch under JOBS_DIR).
     target_dir: str | None = None
+    # Optional cap on how many agents run concurrently within a DAG wave.
+    # None means unbounded (every independent task in a wave fires at once).
+    # A positive value throttles the wave behind a semaphore — useful for
+    # staying under provider rate limits or controlling cost on wide plans.
+    max_concurrency: int | None = Field(default=None, ge=1)
 
 
 async def _resolve_github_token(
@@ -201,6 +206,7 @@ async def run_job(
         workspace=workspace,
         agent_provider_overrides=req.agent_provider_overrides or None,
         agent_model_overrides=req.agent_model_overrides or None,
+        max_concurrency=req.max_concurrency,
     )
 
     if req.open_pr and req.repo_id:
@@ -322,6 +328,7 @@ async def start_job(
                 on_event=on_event,
                 agent_provider_overrides=req.agent_provider_overrides or None,
                 agent_model_overrides=req.agent_model_overrides or None,
+                max_concurrency=req.max_concurrency,
             )
 
             if req.open_pr and req.repo_id:

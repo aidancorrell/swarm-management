@@ -1,0 +1,139 @@
+/* ============================================================
+   SWARM DESIGN SYSTEM — semantic token layer (dark-first)
+   ------------------------------------------------------------
+   Namespaced under `.ds-root` so it coexists with the legacy
+   8-theme pixel system in globals.css without overriding it.
+   Wrap any redesigned surface in <div class="ds-root"> (or set
+   it on <body> once the migration is complete).
+
+   Design language: editorial calm (Apple / Claude) for entry
+   surfaces, refined-functional density (Linear / dbt) for data
+   surfaces. One confident accent; battle-tested functional
+   colors for status; soft elevation; restrained motion.
+   ============================================================ */
+
+.ds-root {
+  color-scheme: dark;
+
+  /* ---- Surfaces (warm near-black, layered — never pure #000) ---- */
+  --ds-bg:          #0e0c0a;  /* app canvas (warm carbon) */
+  --ds-surface-1:   #15120f;  /* panels, nav */
+  --ds-surface-2:   #1c1814;  /* cards */
+  --ds-surface-3:   #26211c;  /* hover / raised */
+  --ds-surface-4:   #322c25;  /* active / pressed */
+
+  /* ---- Borders (warm-white hairlines via alpha) ---- */
+  --ds-border-subtle:  rgba(245, 230, 215, 0.06);
+  --ds-border:         rgba(245, 230, 215, 0.10);
+  --ds-border-strong:  rgba(245, 230, 215, 0.18);
+
+  /* ---- Text (warm whites, no blue cast) ---- */
+  --ds-text:           #f3ede3;  /* primary */
+  --ds-text-secondary: #a99e8d;  /* labels, secondary */
+  --ds-text-tertiary:  #6e6456;  /* meta, placeholders */
+  --ds-text-inverse:   #0e0c0a;
+
+  /* ---- Brand accent (clay / terracotta — Claude-adjacent earth) ---- */
+  --ds-accent:         #c8765a;
+  --ds-accent-hover:   #d68a70;
+  --ds-accent-press:   #b6664c;
+  --ds-accent-soft:    color-mix(in srgb, var(--ds-accent) 16%, transparent);
+  --ds-accent-text:    #1a0e08;
+  --ds-focus-ring:     color-mix(in srgb, var(--ds-accent) 55%, transparent);
+
+  /* ---- Functional / status (earth-shifted but still legible) ---- */
+  --ds-success:  #7a9b5e;  /* sage */
+  --ds-warning:  #c89b3c;  /* ochre */
+  --ds-danger:   #c14a3c;  /* rust */
+  --ds-info:     #6f8fa3;  /* slate-teal */
+  --ds-success-soft: color-mix(in srgb, var(--ds-success) 16%, transparent);
+  --ds-warning-soft: color-mix(in srgb, var(--ds-warning) 16%, transparent);
+  --ds-danger-soft:  color-mix(in srgb, var(--ds-danger) 16%, transparent);
+  --ds-info-soft:    color-mix(in srgb, var(--ds-info) 16%, transparent);
+
+  /* ---- Typography ---- */
+  --ds-font-sans:  'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-mono:  'Geist Mono', ui-monospace, 'SF Mono', monospace;
+  --ds-font-serif: 'Instrument Serif', Georgia, 'Hoefler Text', serif;
+
+  /* Modular type scale (1.25 major-third-ish, tuned for UI) */
+  --ds-text-xs:   0.75rem;   /* 12 — meta */
+  --ds-text-sm:   0.8125rem; /* 13 — dense UI, labels */
+  --ds-text-base: 0.9375rem; /* 15 — body */
+  --ds-text-md:   1.0625rem; /* 17 — lead */
+  --ds-text-lg:   1.375rem;  /* 22 — section heading */
+  --ds-text-xl:   1.875rem;  /* 30 — page title */
+  --ds-text-2xl:  2.75rem;   /* 44 — display */
+  --ds-text-3xl:  4rem;      /* 64 — hero */
+
+  /* ---- Radius ---- */
+  --ds-radius-sm: 5px;
+  --ds-radius:    8px;
+  --ds-radius-lg: 12px;
+  --ds-radius-xl: 16px;
+  --ds-radius-full: 999px;
+
+  /* ---- Elevation (soft, low-opacity — dark needs subtle) ---- */
+  --ds-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ds-shadow:    0 4px 16px -4px rgba(0, 0, 0, 0.5);
+  --ds-shadow-lg: 0 16px 48px -12px rgba(0, 0, 0, 0.6);
+
+  /* ---- Motion ---- */
+  --ds-ease: cubic-bezier(0.2, 0, 0, 1);
+  --ds-fast: 120ms;
+  --ds-base: 180ms;
+
+  background-color: var(--ds-bg);
+  color: var(--ds-text);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-base);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: 'ss01' 1, 'cv11' 1; /* Geist single-storey a + alt 6/9 */
+}
+
+/* Headings inside the design system read tight + editorial. */
+.ds-root h1, .ds-root h2, .ds-root h3 {
+  font-family: var(--ds-font-sans);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ds-text);
+}
+
+.ds-root ::selection {
+  background: var(--ds-accent-soft);
+}
+
+/* Unified, accessible focus ring across every primitive. */
+.ds-root :focus-visible {
+  outline: 2px solid var(--ds-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-sm);
+}
+
+/* Tabular figures for any numeric/metric display. */
+.ds-tabular { font-variant-numeric: tabular-nums; }
+
+/* Subtle top-lit gradient for hero / canvas sections. */
+.ds-aurora {
+  background:
+    radial-gradient(60% 80% at 50% -10%, color-mix(in srgb, var(--ds-accent) 16%, transparent), transparent 70%),
+    var(--ds-bg);
+}
+
+/* Hairline grid texture for empty/canvas states (very low contrast). */
+.ds-grid-texture {
+  background-image:
+    linear-gradient(var(--ds-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--ds-border-subtle) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-root *, .ds-root *::before, .ds-root *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -44,7 +44,7 @@ export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) 
 
   if (loading) {
     return (
-      <div style={{ fontSize: 8, color: "#4fc3f7", padding: "16px 0", textAlign: "center" }}>
+      <div style={{ fontSize: 8, color: "var(--ds-info)", padding: "16px 0", textAlign: "center" }}>
         <span className="cursor-blink">█</span> LOADING REGISTRY…
       </div>
     );
@@ -98,7 +98,7 @@ interface RowProps {
 function RegistryAgentRow({ agent, isInstalled, installStatus, installing, onInstall }: RowProps) {
   const COST_COLORS: Record<string, string> = {
     cheap:    "#66bb6a",
-    standard: "#4fc3f7",
+    standard: "var(--ds-info)",
     premium:  "#818cf8",
     local:    "#94a3b8",
   };

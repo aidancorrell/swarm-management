@@ -58,6 +58,10 @@ def webhook_client(monkeypatch, tmp_path) -> Iterator[TestClient]:
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'wh.db'}"
     monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("GITHUB_APP_WEBHOOK_SECRET", WEBHOOK_SECRET)
+    # A provider must be configured for the background dispatch to reach
+    # the (mocked) pipeline — the registry 503s with no provider set.
+    # The key is never used: run_full_pipeline is patched out.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
     get_settings.cache_clear()
 
     async def seed() -> None:

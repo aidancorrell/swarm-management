@@ -272,10 +272,24 @@ async def _handle_swarm_mention(
     )
 
     settings = get_settings()
-    provider_registry = get_provider_registry()
 
     async def _run() -> None:
         from ..github import post_pr_comment
+
+        # Resolve the provider registry inside the background task: it
+        # raises 503 when no LLM provider is configured, and a webhook
+        # receipt must still be acked with 204 rather than failing the
+        # delivery. A missing provider is logged here, not surfaced to
+        # GitHub.
+        try:
+            provider_registry = get_provider_registry()
+        except Exception as exc:
+            log.warning(
+                "github.swarm_mention.no_provider",
+                workspace_id=workspace_id,
+                error=str(exc),
+            )
+            return
 
         try:
             final = await auto_pipeline.run_full_pipeline(

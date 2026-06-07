@@ -414,62 +414,48 @@ export default function Home() {
   return (
     <>
       {/* Top bar (sticky, always visible) */}
-      <div
-        className="sticky top-0 z-50"
-        style={{
-          background: "color-mix(in srgb, var(--bg-deep) 90%, transparent)",
-          borderBottom: "1px solid var(--border-hi)",
-          backdropFilter: "blur(8px)",
-        }}
-      >
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-4 py-3">
+      <div className="sticky top-0 z-50 border-b border-[var(--ds-border-subtle)] bg-[color-mix(in_srgb,var(--ds-bg)_82%,transparent)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
           <button
+            type="button"
             onClick={() => jumpToSection("prompt")}
-            style={{
-              fontFamily: "var(--font-heading)",
-              fontSize: "1em",
-              letterSpacing: "0.15em",
-              color: "var(--gold)",
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-              padding: 0,
-            }}
-            className="text-glow-gold"
+            className="flex items-center gap-2.5"
             title="Back to top"
           >
-            ★ SWARM
+            <span className="grid h-7 w-7 place-items-center rounded-ds-sm bg-[var(--ds-accent)] text-[13px] font-bold text-[var(--ds-accent-text)]">
+              s
+            </span>
+            <span className="text-[var(--ds-text-md)] font-semibold tracking-[-0.02em] text-[var(--ds-text)]">
+              swarm
+            </span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {step !== "prompt" && (
               <button
                 type="button"
                 onClick={reset}
-                className="btn-pixel btn-pixel-secondary"
-                style={{ fontSize: "0.65em" }}
-                title="Start a new mission"
+                className="inline-flex h-8 items-center rounded-ds-sm border border-[var(--ds-border)] bg-transparent px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
+                title="Start fresh"
               >
-                ← NEW MISSION
+                ← Start fresh
               </button>
             )}
             <WorkspaceSwitcher />
             <Link
               href="/app/jobs"
-              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              className="hidden sm:inline-flex h-8 items-center rounded-ds-sm px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
               title="Past jobs"
             >
-              JOBS
+              Jobs
             </Link>
             <Link
               href="/app/settings"
-              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              className="hidden sm:inline-flex h-8 items-center rounded-ds-sm px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
               title="Settings"
             >
-              ⚙ SETTINGS
+              Settings
             </Link>
-            {/* Kept for quick theme + legacy API key access; superseded by
-                /app/settings for everything else. Will be removed once
-                D5 stabilises. */}
+            {/* Legacy quick-access dropdown; will retire once D5 stabilises. */}
             <SettingsPanel />
           </div>
         </div>
@@ -484,8 +470,8 @@ export default function Home() {
         <SectionShell
           id="prompt"
           num={1}
-          title="Describe Your Mission"
-          subtitle="Tell the architect what you want to build. Be specific about behavior; vague prompts produce vague specs."
+          title="What are we building?"
+          subtitle="Tell me what you have in mind. The more specific, the better the result — a rough sketch is fine too."
           unlocked={true}
           status={promptStatus}
         >
@@ -503,25 +489,62 @@ export default function Home() {
 
           {history.length > 0 && step === "prompt" && <JobHistory jobs={history} />}
 
-          <div className="pixel-box overflow-hidden">
+          <div
+            className="overflow-hidden rounded-ds border"
+            style={{
+              background: "var(--ds-surface-2)",
+              borderColor: "var(--ds-border-subtle)",
+            }}
+          >
             <button
+              type="button"
               onClick={() => setShowRegistry((v) => !v)}
-              className="flex w-full items-center justify-between px-4 py-3"
+              className="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-[var(--ds-surface-3)]"
               style={{
-                fontFamily: "var(--font-heading)",
-                fontSize: "0.7em",
-                color: "var(--text-gold)",
-                letterSpacing: "0.08em",
                 background: "transparent",
                 border: "none",
                 cursor: "pointer",
               }}
             >
-              <span>▶ COMMUNITY AGENTS</span>
-              <span style={{ color: "var(--text-dim)" }}>{showRegistry ? "▲" : "▼"}</span>
+              <span>
+                <span
+                  className="font-medium"
+                  style={{
+                    fontSize: "var(--ds-text-sm)",
+                    color: "var(--ds-text)",
+                  }}
+                >
+                  Community agents
+                </span>
+                <span
+                  className="ml-2"
+                  style={{
+                    fontSize: "var(--ds-text-xs)",
+                    color: "var(--ds-text-tertiary)",
+                  }}
+                >
+                  browse and install
+                </span>
+              </span>
+              <span
+                style={{
+                  color: "var(--ds-text-tertiary)",
+                  fontSize: 12,
+                  transition: "transform 150ms ease",
+                  transform: showRegistry ? "rotate(180deg)" : "rotate(0deg)",
+                  display: "inline-block",
+                }}
+              >
+                ▾
+              </span>
             </button>
             {showRegistry && (
-              <div style={{ borderTop: "1px solid var(--border-hi)", padding: "12px 16px" }}>
+              <div
+                style={{
+                  borderTop: "1px solid var(--ds-border-subtle)",
+                  padding: "14px 18px",
+                }}
+              >
                 <RegistryBrowser installedAgents={agents} />
               </div>
             )}
@@ -532,8 +555,8 @@ export default function Home() {
         <SectionShell
           id="spec"
           num={2}
-          title="Review the Technical Spec"
-          subtitle="The architect drafts a detailed spec from your prompt. Edit it if needed, then approve to generate the plan."
+          title="Review the spec"
+          subtitle="Here's what I'm thinking. Tweak anything you'd like, then I'll plan the work."
           unlocked={spec.length > 0 || specStreaming}
           lockedReason="Submit a prompt to generate a spec."
           status={specStatus}
@@ -560,8 +583,8 @@ export default function Home() {
         <SectionShell
           id="plan"
           num={3}
-          title="Inspect the DAG & Assign Agents"
-          subtitle="Each task is assigned to an agent based on its abilities. Switch to manual mode to reassign, then execute."
+          title="Review the plan"
+          subtitle="Each step is assigned to the agent best suited for it. Reassign anything you'd like, then we'll get started."
           unlocked={hasPlan || planStreaming}
           lockedReason="Approve the spec to generate a task plan."
           status={planStatus}
@@ -643,8 +666,8 @@ export default function Home() {
         <SectionShell
           id="execute"
           num={4}
-          title="Watch the Swarm Build"
-          subtitle="Agents execute the plan in waves. Their character status shows what each one is doing in real time."
+          title="Watch it come together"
+          subtitle="The agents work in waves. Each one shows you what it's doing as it goes."
           unlocked={hasJob || jobRunning}
           lockedReason="Execute the plan to launch the swarm."
           status={execStatus}
