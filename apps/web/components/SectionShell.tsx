@@ -2,26 +2,27 @@
 
 import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/ui";
 
 interface SectionShellProps {
   id: string;
   num: number;
   title: string;
   subtitle?: string;
-  /** When false, content is replaced with a locked placeholder. */
+  /** When false, content is replaced with a calm placeholder. */
   unlocked: boolean;
-  /** Text shown inside the locked placeholder. */
+  /** Text shown inside the placeholder when locked. */
   lockedReason?: string;
-  /** Optional ribbon shown next to the title (e.g. "running", "done"). */
+  /** Optional status pill next to the title. */
   status?: { label: string; tone: "info" | "success" | "warn" | "danger" };
   children: ReactNode;
 }
 
-const TONE_COLOR: Record<NonNullable<SectionShellProps["status"]>["tone"], string> = {
-  info:    "var(--blue-bright)",
-  success: "var(--green-bright)",
-  warn:    "var(--amber)",
-  danger:  "var(--red-bright)",
+const TONE_TO_STATUS: Record<NonNullable<SectionShellProps["status"]>["tone"], string> = {
+  info: "running",
+  success: "completed",
+  warn: "pending",
+  danger: "failed",
 };
 
 export function SectionShell({
@@ -38,78 +39,56 @@ export function SectionShell({
     <section
       id={id}
       data-snap
-      className="min-h-screen flex flex-col justify-start py-12 lg:py-20"
+      className="flex min-h-screen flex-col justify-start py-12 lg:py-20"
       style={{ scrollMarginTop: 0 }}
     >
-      <div className="w-full max-w-4xl mx-auto px-4 lg:px-8 flex flex-col gap-6">
-        {/* Section header */}
-        <header className="flex items-end justify-between gap-4 flex-wrap">
-          <div>
-            <div
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 lg:px-8">
+        {/* Section header — calm, editorial. */}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0 max-w-2xl">
+            <p
+              className="mb-3 font-mono"
               style={{
-                fontFamily: "var(--font-heading)",
-                fontSize: "0.7em",
-                letterSpacing: "0.15em",
-                color: "var(--text-dim)",
-                marginBottom: 4,
+                fontSize: 11,
+                color: "var(--ds-text-tertiary)",
+                letterSpacing: "0.04em",
               }}
             >
-              STAGE {String(num).padStart(2, "0")}
-            </div>
+              Step {num} of 4
+            </p>
             <h2
+              className="font-semibold tracking-[-0.025em]"
               style={{
-                fontFamily: "var(--font-heading)",
-                fontSize: "1.6em",
-                color: "var(--text-gold)",
-                letterSpacing: "0.06em",
-                lineHeight: 1.2,
+                fontSize: "var(--ds-text-xl)",
+                color: "var(--ds-text)",
+                lineHeight: 1.1,
               }}
-              className="text-glow-gold"
             >
               {title}
             </h2>
-            {subtitle && (
+            {subtitle ? (
               <p
+                className="mt-2 leading-relaxed"
                 style={{
-                  fontFamily: "var(--font-body)",
-                  fontSize: "1em",
-                  color: "var(--text-dim)",
-                  marginTop: 6,
-                  maxWidth: 600,
-                  lineHeight: 1.4,
+                  fontSize: "var(--ds-text-md)",
+                  color: "var(--ds-text-secondary)",
                 }}
               >
                 {subtitle}
               </p>
-            )}
+            ) : null}
           </div>
 
-          {status && (
-            <span
-              style={{
-                fontFamily: "var(--font-heading)",
-                fontSize: "0.7em",
-                letterSpacing: "0.1em",
-                color: TONE_COLOR[status.tone],
-                border: `2px solid ${TONE_COLOR[status.tone]}`,
-                padding: "4px 10px",
-                background: `color-mix(in srgb, ${TONE_COLOR[status.tone]} 14%, transparent)`,
-                borderRadius: "var(--panel-radius)",
-                textTransform: "uppercase",
-              }}
-            >
-              {status.label}
-            </span>
-          )}
+          {status ? (
+            <StatusBadge
+              status={status.label || TONE_TO_STATUS[status.tone]}
+            />
+          ) : null}
         </header>
 
         {/* Body */}
         <div className={cn("flex flex-col gap-4", !unlocked && "select-none")}>
-          {unlocked ? (
-            children
-          ) : (
-            <LockedPlaceholder reason={lockedReason} />
-          )}
+          {unlocked ? children : <LockedPlaceholder reason={lockedReason} />}
         </div>
       </div>
     </section>
@@ -119,47 +98,32 @@ export function SectionShell({
 function LockedPlaceholder({ reason }: { reason?: string }) {
   return (
     <div
-      className="pixel-box flex flex-col items-center justify-center text-center"
+      className="flex flex-col items-center justify-center rounded-ds border text-center"
       style={{
-        padding: "48px 24px",
-        minHeight: 220,
-        opacity: 0.7,
+        background: "var(--ds-surface-1)",
+        borderColor: "var(--ds-border-subtle)",
+        padding: "56px 24px",
+        minHeight: 200,
       }}
     >
-      <div
+      <p
+        className="font-medium"
         style={{
-          fontSize: 48,
-          marginBottom: 12,
-          color: "var(--text-dim)",
-          lineHeight: 1,
-        }}
-        aria-hidden
-      >
-        🔒
-      </div>
-      <div
-        style={{
-          fontFamily: "var(--font-heading)",
-          fontSize: "0.85em",
-          color: "var(--text-dim)",
-          letterSpacing: "0.08em",
-          textTransform: "uppercase",
-          marginBottom: 8,
+          fontSize: "var(--ds-text-md)",
+          color: "var(--ds-text-secondary)",
         }}
       >
-        LOCKED
-      </div>
-      <div
+        Not quite yet
+      </p>
+      <p
+        className="mt-1.5 max-w-md leading-relaxed"
         style={{
-          fontFamily: "var(--font-body)",
-          fontSize: "1em",
-          color: "var(--text-dim)",
-          maxWidth: 400,
-          lineHeight: 1.5,
+          fontSize: "var(--ds-text-sm)",
+          color: "var(--ds-text-tertiary)",
         }}
       >
-        {reason ?? "Complete the previous stage to unlock this section."}
-      </div>
+        {reason ?? "Finish the previous step and I'll open this one up."}
+      </p>
     </div>
   );
 }

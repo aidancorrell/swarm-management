@@ -1,9 +1,18 @@
 "use client";
 
 /**
- * 8-bit pixel art sprites for each builtin agent.
- * Each sprite is a 16x16 SVG grid — each rect is one "pixel".
- * Animation class is driven by task status.
+ * Per-agent avatar.
+ *
+ * Refined letter mark on a soft tinted circle in the agent's earth-tone
+ * color. The component was originally an 8-bit pixel sprite; the API
+ * (`agentId`, `state`, `size`) is preserved so existing call sites
+ * don't need to change.
+ *
+ * State surfaces:
+ *  - working — slow accent ring rotates around the avatar
+ *  - done    — small sage check in the corner (no pulse — it was annoying)
+ *  - failed  — small rust X in the corner
+ *  - pending / idle — quiet, no decoration
  */
 
 export type SpriteState = "idle" | "working" | "done" | "failed" | "pending";
@@ -14,264 +23,121 @@ interface SpriteProps {
   size?: number;
 }
 
-export function AgentSprite({ agentId, state = "idle", size = 64 }: SpriteProps) {
-  const animClass =
-    state === "working" ? "sprite-working" :
-    state === "done"    ? "sprite-done"    :
-    state === "failed"  ? "sprite-failed"  :
-    state === "pending" ? ""               :
-    "sprite-idle";
+const LETTERS: Record<string, string> = {
+  architect: "A",
+  planner: "P",
+  scaffolder: "S",
+  "backend-coder": "B",
+  "frontend-coder": "F",
+  tester: "T",
+  reviewer: "R",
+};
 
-  const def = SPRITES[agentId] ?? SPRITES["default"];
-  const px = size / 16;
+function letterFor(agentId: string): string {
+  return LETTERS[agentId] ?? agentId[0]?.toUpperCase() ?? "?";
+}
+
+function colorFor(agentId: string): string {
+  return `var(--agent-${agentId}, var(--ds-accent, #c8765a))`;
+}
+
+export function AgentSprite({ agentId, state = "idle", size = 64 }: SpriteProps) {
+  const color = colorFor(agentId);
+  const letter = letterFor(agentId);
+  const isWorking = state === "working";
+  const isDone = state === "done";
+  const isFailed = state === "failed";
+  const isPending = state === "pending";
+
+  const indicator = size * 0.28;
+  const fontSize = Math.max(11, Math.round(size * 0.4));
 
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      className={`agent-sprite ${animClass}`.trim()}
-      style={{ imageRendering: "pixelated", display: "block" }}
-      aria-label={agentId}
+    <span
+      role="img"
+      aria-label={`${agentId} (${state})`}
+      style={{
+        position: "relative",
+        display: "inline-block",
+        width: size,
+        height: size,
+        flexShrink: 0,
+      }}
     >
-      {def.pixels.map(([x, y, color]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={color} />
-      ))}
-      {/* State indicator dot bottom-right */}
-      <rect x={13} y={13} width={3} height={3} fill={STATE_COLORS[state]} />
-      <rect x={14} y={13} width={1} height={1} fill="rgba(255,255,255,0.4)" />
-    </svg>
+      {/* Working indicator: thin rotating arc behind the avatar. */}
+      {isWorking ? (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: -3,
+            borderRadius: "50%",
+            border: "1.5px solid transparent",
+            borderTopColor: color,
+            borderRightColor: color,
+            animation: "agent-spin 1.2s linear infinite",
+            opacity: 0.9,
+          }}
+        />
+      ) : null}
+
+      {/* Avatar circle. */}
+      <span
+        style={{
+          position: "absolute",
+          inset: 0,
+          borderRadius: "50%",
+          background: `color-mix(in srgb, ${color} 18%, var(--ds-surface-2, #1c1814))`,
+          border: `1px solid color-mix(in srgb, ${color} 50%, transparent)`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontFamily: "var(--ds-font-sans, system-ui)",
+          fontWeight: 600,
+          fontSize,
+          letterSpacing: "-0.02em",
+          color,
+          opacity: isPending ? 0.55 : 1,
+          transition: "opacity 200ms ease",
+        }}
+      >
+        {letter}
+      </span>
+
+      {/* Status indicator: corner glyph. No animation when done — it was annoying. */}
+      {(isDone || isFailed) ? (
+        <span
+          aria-hidden
+          style={{
+            position: "absolute",
+            right: -2,
+            bottom: -2,
+            width: indicator,
+            height: indicator,
+            borderRadius: "50%",
+            background: isDone
+              ? "var(--ds-success, #7a9b5e)"
+              : "var(--ds-danger, #c14a3c)",
+            color: "var(--ds-bg, #0e0c0a)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontFamily: "var(--ds-font-sans, system-ui)",
+            fontWeight: 700,
+            fontSize: Math.max(8, Math.round(indicator * 0.6)),
+            lineHeight: 1,
+            border: "1.5px solid var(--ds-bg, #0e0c0a)",
+          }}
+        >
+          {isDone ? "✓" : "×"}
+        </span>
+      ) : null}
+
+      <style>{`
+        @keyframes agent-spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+    </span>
   );
 }
-
-const STATE_COLORS: Record<SpriteState, string> = {
-  pending:  "#4a6fa5",
-  idle:     "#4a6fa5",
-  working:  "#4fc3f7",
-  done:     "#66bb6a",
-  failed:   "#ef5350",
-};
-
-// Pixel definitions: [x, y, color]
-type Pixel = [number, number, string];
-
-interface SpriteDef {
-  pixels: Pixel[];
-}
-
-// Color palette constants
-const O = "#2a1810"; // outline dark
-const S = "#f4c27f"; // skin
-const Sd= "#d4884c"; // skin shadow
-const W = "#f0f0f0"; // white
-const Gy= "#8898aa"; // gray
-
-// ── Scaffolder: hard hat + tool belt, orange overalls ─────────────
-const scaffolderPixels: Pixel[] = [
-  // Hard hat (yellow)
-  [5,1,"#ffd700"],[6,1,"#ffd700"],[7,1,"#ffd700"],[8,1,"#ffd700"],[9,1,"#ffd700"],[10,1,"#ffd700"],
-  [4,2,"#ffd700"],[5,2,"#e6c200"],[6,2,"#e6c200"],[7,2,"#e6c200"],[8,2,"#e6c200"],[9,2,"#e6c200"],[10,2,"#e6c200"],[11,2,"#ffd700"],
-  [4,3,"#ffd700"],[5,3,"#ffd700"],[6,3,"#ffd700"],[7,3,"#ffd700"],[8,3,"#ffd700"],[9,3,"#ffd700"],[10,3,"#ffd700"],[11,3,"#ffd700"],
-  // Face
-  [5,4,S],[6,4,S],[7,4,S],[8,4,S],[9,4,S],[10,4,S],
-  [5,5,S],[6,5,O],[7,5,S],[8,5,S],[9,5,O],[10,5,S],
-  [5,6,S],[6,6,S],[7,6,S],[8,6,S],[9,6,S],[10,6,S],
-  [6,7,Sd],[7,7,S],[8,7,S],[9,7,Sd],
-  // Overalls (orange)
-  [4,8,"#e65c00"],[5,8,"#ff6b00"],[6,8,"#ff6b00"],[7,8,"#ff6b00"],[8,8,"#ff6b00"],[9,8,"#ff6b00"],[10,8,"#ff6b00"],[11,8,"#e65c00"],
-  [4,9,"#e65c00"],[5,9,"#ff6b00"],[6,9,"#ffd700"],[7,9,"#ff6b00"],[8,9,"#ff6b00"],[9,9,"#ffd700"],[10,9,"#ff6b00"],[11,9,"#e65c00"],
-  [4,10,"#e65c00"],[5,10,"#ff6b00"],[6,10,"#ff6b00"],[7,10,"#ff6b00"],[8,10,"#ff6b00"],[9,10,"#ff6b00"],[10,10,"#ff6b00"],[11,10,"#e65c00"],
-  // Arms (skin)
-  [3,8,S],[3,9,S],[3,10,S],[12,8,S],[12,9,S],[12,10,S],
-  // Tool (wrench, gray)
-  [12,9,Gy],[13,9,Gy],[13,10,Gy],[14,10,Gy],
-  // Legs
-  [5,11,"#cc4400"],[6,11,"#cc4400"],[7,11,"#cc4400"],[8,11,"#cc4400"],[9,11,"#cc4400"],[10,11,"#cc4400"],
-  [5,12,"#cc4400"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#cc4400"],
-  [5,13,"#5a3c1a"],[6,13,"#5a3c1a"],[9,13,"#5a3c1a"],[10,13,"#5a3c1a"],
-];
-
-// ── Backend-coder: wizard with server rack ────────────────────────
-const backendPixels: Pixel[] = [
-  // Wizard hat (indigo)
-  [7,0,"#3730a3"],[8,0,"#3730a3"],
-  [6,1,"#4338ca"],[7,1,"#4338ca"],[8,1,"#4338ca"],[9,1,"#4338ca"],
-  [5,2,"#4338ca"],[6,2,"#4338ca"],[7,2,"#6366f1"],[8,2,"#6366f1"],[9,2,"#4338ca"],[10,2,"#4338ca"],
-  [4,3,"#4338ca"],[5,3,"#4338ca"],[6,3,"#4338ca"],[7,3,"#4338ca"],[8,3,"#4338ca"],[9,3,"#4338ca"],[10,3,"#4338ca"],[11,3,"#4338ca"],
-  // Hat brim
-  [3,4,"#2d2080"],[4,4,"#4338ca"],[5,4,"#4338ca"],[6,4,"#4338ca"],[7,4,"#4338ca"],[8,4,"#4338ca"],[9,4,"#4338ca"],[10,4,"#4338ca"],[11,4,"#4338ca"],[12,4,"#2d2080"],
-  // Star on hat
-  [7,2,"#ffd700"],[8,1,"#ffd700"],
-  // Face
-  [5,5,S],[6,5,S],[7,5,S],[8,5,S],[9,5,S],[10,5,S],
-  [5,6,S],[6,6,O],[7,6,S],[8,6,S],[9,6,O],[10,6,S],
-  [6,7,Sd],[7,7,S],[8,7,S],[9,7,Sd],
-  // Beard (white)
-  [5,7,W],[10,7,W],[5,8,W],[6,8,W],[7,8,W],[8,8,W],[9,8,W],[10,8,W],
-  // Robe (dark purple)
-  [4,9,"#312e81"],[5,9,"#4338ca"],[6,9,"#4338ca"],[7,9,"#4338ca"],[8,9,"#4338ca"],[9,9,"#4338ca"],[10,9,"#4338ca"],[11,9,"#312e81"],
-  [4,10,"#312e81"],[5,10,"#4338ca"],[6,10,"#6366f1"],[7,10,"#4338ca"],[8,10,"#4338ca"],[9,10,"#6366f1"],[10,10,"#4338ca"],[11,10,"#312e81"],
-  [4,11,"#312e81"],[5,11,"#4338ca"],[6,11,"#4338ca"],[7,11,"#4338ca"],[8,11,"#4338ca"],[9,11,"#4338ca"],[10,11,"#4338ca"],[11,11,"#312e81"],
-  // Server rack (held)
-  [12,9,"#374151"],[13,9,"#4b5563"],[14,9,"#374151"],
-  [12,10,"#374151"],[13,10,"#ef5350"],[14,10,"#374151"],
-  [12,11,"#374151"],[13,11,"#66bb6a"],[14,11,"#374151"],
-];
-
-// ── Frontend-coder: beret + paintbrush ────────────────────────────
-const frontendPixels: Pixel[] = [
-  // Beret (hot pink)
-  [5,1,"#db2777"],[6,1,"#ec4899"],[7,1,"#ec4899"],[8,1,"#ec4899"],[9,1,"#ec4899"],[10,1,"#db2777"],
-  [4,2,"#db2777"],[5,2,"#ec4899"],[6,2,"#f472b6"],[7,2,"#f472b6"],[8,2,"#f472b6"],[9,2,"#ec4899"],[10,2,"#db2777"],
-  [4,3,"#db2777"],[5,3,"#ec4899"],[6,3,"#ec4899"],[7,3,"#ec4899"],[8,3,"#ec4899"],[9,3,"#ec4899"],[10,3,"#ec4899"],[11,3,"#db2777"],
-  [8,0,"#db2777"], // beret nub
-  // Face
-  [5,4,S],[6,4,S],[7,4,S],[8,4,S],[9,4,S],[10,4,S],
-  [5,5,S],[6,5,O],[7,5,S],[8,5,S],[9,5,O],[10,5,S],
-  [5,6,S],[7,6,S],[8,6,S],[9,6,S],[6,6,S],[10,6,S],
-  [6,7,Sd],[7,7,"#f87171"],[8,7,"#f87171"],[9,7,Sd], // smile
-  // Hair strands (black)
-  [4,3,O],[4,4,O],[3,4,O],
-  // Shirt (cyan)
-  [4,8,"#0e7490"],[5,8,"#06b6d4"],[6,8,"#06b6d4"],[7,8,"#06b6d4"],[8,8,"#06b6d4"],[9,8,"#06b6d4"],[10,8,"#06b6d4"],[11,8,"#0e7490"],
-  [4,9,"#0e7490"],[5,9,"#06b6d4"],[6,9,"#06b6d4"],[7,9,"#06b6d4"],[8,9,"#06b6d4"],[9,9,"#06b6d4"],[10,9,"#06b6d4"],[11,9,"#0e7490"],
-  [4,10,"#0e7490"],[5,10,"#06b6d4"],[6,10,"#06b6d4"],[7,10,"#06b6d4"],[8,10,"#06b6d4"],[9,10,"#06b6d4"],[10,10,"#06b6d4"],[11,10,"#0e7490"],
-  // Paintbrush (held right)
-  [12,7,"#92400e"],[13,6,"#92400e"],[13,7,"#92400e"],[14,5,"#ec4899"],[14,6,"#db2777"],
-  // Legs
-  [5,11,"#1e40af"],[6,11,"#1e40af"],[7,11,"#1e40af"],[8,11,"#1e40af"],[9,11,"#1e40af"],[10,11,"#1e40af"],
-  [5,12,"#1e40af"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#1e40af"],
-];
-
-// ── Tester: lab coat + magnifying glass ───────────────────────────
-const testerPixels: Pixel[] = [
-  // Hair (brown short)
-  [5,1,"#7c3d12"],[6,1,"#92400e"],[7,1,"#92400e"],[8,1,"#92400e"],[9,1,"#92400e"],[10,1,"#7c3d12"],
-  [4,2,"#7c3d12"],[5,2,"#92400e"],[10,2,"#92400e"],[11,2,"#7c3d12"],
-  // Face
-  [5,3,S],[6,3,S],[7,3,S],[8,3,S],[9,3,S],[10,3,S],
-  [5,4,S],[6,4,O],[7,4,S],[8,4,S],[9,4,O],[10,4,S],
-  // Glasses
-  [5,4,"#4b5563"],[6,4,"#9ca3af"],[7,4,"#4b5563"],[8,4,"#4b5563"],[9,4,"#9ca3af"],[10,4,"#4b5563"],
-  [5,5,S],[6,5,S],[7,5,S],[8,5,S],[9,5,S],[10,5,S],
-  [6,6,Sd],[7,6,S],[8,6,S],[9,6,Sd],
-  // Lab coat (white)
-  [4,7,W],[5,7,W],[6,7,W],[7,7,W],[8,7,W],[9,7,W],[10,7,W],[11,7,W],
-  [4,8,W],[5,8,W],[6,8,"#dbeafe"],[7,8,W],[8,8,W],[9,8,"#dbeafe"],[10,8,W],[11,8,W],
-  [4,9,W],[5,9,W],[6,9,W],[7,9,W],[8,9,W],[9,9,W],[10,9,W],[11,9,W],
-  [4,10,W],[5,10,W],[6,10,W],[7,10,W],[8,10,W],[9,10,W],[10,10,W],[11,10,W],
-  // Pocket
-  [5,9,"#bfdbfe"],[6,9,"#3b82f6"],
-  // Magnifying glass
-  [12,7,"#6b7280"],[13,6,"#d1d5db"],[14,6,"#9ca3af"],[13,7,"#d1d5db"],[14,7,"#d1d5db"],[14,8,"#6b7280"],[15,9,"#6b7280"],
-  // Legs
-  [5,11,"#1e3a5f"],[6,11,"#1e3a5f"],[7,11,"#1e3a5f"],[8,11,"#1e3a5f"],[9,11,"#1e3a5f"],[10,11,"#1e3a5f"],
-  [5,12,"#1e3a5f"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#1e3a5f"],
-];
-
-// ── Reviewer: monocle + book ──────────────────────────────────────
-const reviewerPixels: Pixel[] = [
-  // Top hat (black)
-  [6,0,"#111827"],[7,0,"#111827"],[8,0,"#111827"],[9,0,"#111827"],
-  [5,1,"#111827"],[6,1,"#1f2937"],[7,1,"#1f2937"],[8,1,"#1f2937"],[9,1,"#1f2937"],[10,1,"#111827"],
-  [5,2,"#111827"],[6,2,"#1f2937"],[7,2,"#1f2937"],[8,2,"#1f2937"],[9,2,"#1f2937"],[10,2,"#111827"],
-  [4,3,"#111827"],[5,3,"#111827"],[6,3,"#111827"],[7,3,"#111827"],[8,3,"#111827"],[9,3,"#111827"],[10,3,"#111827"],[11,3,"#111827"],
-  // Face
-  [5,4,S],[6,4,S],[7,4,S],[8,4,S],[9,4,S],[10,4,S],
-  [5,5,S],[6,5,O],[7,5,S],[8,5,S],[9,5,O],[10,5,S],
-  [5,6,S],[6,6,S],[7,6,S],[8,6,S],[9,6,S],[10,6,S],
-  // Monocle (gold)
-  [9,5,"#ffd700"],[10,5,"#ffd700"],[9,6,"#ffd700"],
-  [10,6,"#ffd700"],[10,7,"#ffd700"],
-  // Mustache
-  [6,7,"#92400e"],[7,7,"#92400e"],[8,7,"#92400e"],[9,7,"#92400e"],
-  // Suit (dark gray)
-  [4,8,"#1f2937"],[5,8,"#374151"],[6,8,"#374151"],[7,8,W],[8,8,W],[9,8,"#374151"],[10,8,"#374151"],[11,8,"#1f2937"],
-  [4,9,"#1f2937"],[5,9,"#374151"],[6,9,"#374151"],[7,9,"#374151"],[8,9,"#374151"],[9,9,"#374151"],[10,9,"#374151"],[11,9,"#1f2937"],
-  [4,10,"#1f2937"],[5,10,"#374151"],[6,10,"#374151"],[7,10,"#374151"],[8,10,"#374151"],[9,10,"#374151"],[10,10,"#374151"],[11,10,"#1f2937"],
-  // Tie (red)
-  [7,8,"#ef4444"],[8,8,"#ef4444"],[7,9,"#b91c1c"],[8,9,"#b91c1c"],[7,10,"#ef4444"],
-  // Book held left
-  [2,8,"#1e40af"],[3,8,"#3b82f6"],[2,9,"#1e40af"],[3,9,"#3b82f6"],[2,10,"#1e40af"],[3,10,"#3b82f6"],
-  // Legs
-  [5,11,"#111827"],[6,11,"#111827"],[7,11,"#111827"],[8,11,"#111827"],[9,11,"#111827"],[10,11,"#111827"],
-  [5,12,"#111827"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#111827"],
-];
-
-// ── Planner: map + tactical visor ────────────────────────────────
-const plannerPixels: Pixel[] = [
-  // Visor/headset (blue-green)
-  [4,1,"#0d4f4f"],[5,1,"#0e7490"],[6,1,"#0e7490"],[7,1,"#0e7490"],[8,1,"#0e7490"],[9,1,"#0e7490"],[10,1,"#0e7490"],[11,1,"#0d4f4f"],
-  [3,2,"#0d4f4f"],[4,2,"#0e7490"],[5,2,"#22d3ee"],[6,2,"#22d3ee"],[7,2,"#22d3ee"],[8,2,"#22d3ee"],[9,2,"#22d3ee"],[10,2,"#22d3ee"],[11,2,"#0e7490"],[12,2,"#0d4f4f"],
-  [3,3,"#0d4f4f"],[12,3,"#0d4f4f"],
-  // Face
-  [5,3,S],[6,3,S],[7,3,S],[8,3,S],[9,3,S],[10,3,S],
-  [5,4,S],[6,4,"#22d3ee"],[7,4,S],[8,4,S],[9,4,"#22d3ee"],[10,4,S], // visor eyes
-  [5,5,S],[6,5,S],[7,5,S],[8,5,S],[9,5,S],[10,5,S],
-  [6,6,Sd],[7,6,S],[8,6,S],[9,6,Sd],
-  // Jacket (teal)
-  [4,7,"#0d4f4f"],[5,7,"#0e7490"],[6,7,"#0e7490"],[7,7,"#0e7490"],[8,7,"#0e7490"],[9,7,"#0e7490"],[10,7,"#0e7490"],[11,7,"#0d4f4f"],
-  [4,8,"#0d4f4f"],[5,8,"#0e7490"],[6,8,"#22d3ee"],[7,8,"#0e7490"],[8,8,"#0e7490"],[9,8,"#22d3ee"],[10,8,"#0e7490"],[11,8,"#0d4f4f"],
-  [4,9,"#0d4f4f"],[5,9,"#0e7490"],[6,9,"#0e7490"],[7,9,"#0e7490"],[8,9,"#0e7490"],[9,9,"#0e7490"],[10,9,"#0e7490"],[11,9,"#0d4f4f"],
-  [4,10,"#0d4f4f"],[5,10,"#0e7490"],[6,10,"#0e7490"],[7,10,"#0e7490"],[8,10,"#0e7490"],[9,10,"#0e7490"],[10,10,"#0e7490"],[11,10,"#0d4f4f"],
-  // Map scroll (held)
-  [12,7,"#fef3c7"],[13,7,"#fde68a"],[14,7,"#fef3c7"],
-  [12,8,"#fef3c7"],[13,8,"#ef4444"],[14,8,"#fef3c7"],
-  [12,9,"#fef3c7"],[13,9,"#3b82f6"],[14,9,"#fef3c7"],
-  // Legs
-  [5,11,"#064e3b"],[6,11,"#064e3b"],[7,11,"#064e3b"],[8,11,"#064e3b"],[9,11,"#064e3b"],[10,11,"#064e3b"],
-  [5,12,"#064e3b"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#064e3b"],
-];
-
-// ── Architect: blueprint roll + ruler ─────────────────────────────
-const architectPixels: Pixel[] = [
-  // Hard helmet (white w/ blue stripe)
-  [5,1,W],[6,1,W],[7,1,W],[8,1,W],[9,1,W],[10,1,W],
-  [4,2,W],[5,2,W],[6,2,"#1d4ed8"],[7,2,"#1d4ed8"],[8,2,"#1d4ed8"],[9,2,"#1d4ed8"],[10,2,W],[11,2,W],
-  [4,3,W],[5,3,W],[6,3,W],[7,3,W],[8,3,W],[9,3,W],[10,3,W],[11,3,W],
-  // Face
-  [5,4,S],[6,4,S],[7,4,S],[8,4,S],[9,4,S],[10,4,S],
-  [5,5,S],[6,5,O],[7,5,S],[8,5,S],[9,5,O],[10,5,S],
-  [6,6,Sd],[7,6,S],[8,6,S],[9,6,Sd],
-  [6,7,S],[7,7,Sd],[8,7,Sd],[9,7,S],
-  // Vest (blue)
-  [4,8,"#1e3a8a"],[5,8,"#1d4ed8"],[6,8,"#1d4ed8"],[7,8,W],[8,8,W],[9,8,"#1d4ed8"],[10,8,"#1d4ed8"],[11,8,"#1e3a8a"],
-  [4,9,"#1e3a8a"],[5,9,"#1d4ed8"],[6,9,"#1d4ed8"],[7,9,"#1d4ed8"],[8,9,"#1d4ed8"],[9,9,"#1d4ed8"],[10,9,"#1d4ed8"],[11,9,"#1e3a8a"],
-  [4,10,"#1e3a8a"],[5,10,"#1d4ed8"],[6,10,"#1d4ed8"],[7,10,"#1d4ed8"],[8,10,"#1d4ed8"],[9,10,"#1d4ed8"],[10,10,"#1d4ed8"],[11,10,"#1e3a8a"],
-  // Blueprint roll (blue cylinder, held left)
-  [1,7,"#1d4ed8"],[2,7,"#3b82f6"],[3,7,"#1d4ed8"],
-  [1,8,"#1d4ed8"],[2,8,"#bfdbfe"],[3,8,"#1d4ed8"],
-  [1,9,"#1d4ed8"],[2,9,"#bfdbfe"],[3,9,"#1d4ed8"],
-  [1,10,"#1d4ed8"],[2,10,"#3b82f6"],[3,10,"#1d4ed8"],
-  // Ruler (yellow, held right)
-  [12,8,"#fbbf24"],[13,8,"#fbbf24"],[14,8,"#fbbf24"],[15,8,"#fbbf24"],
-  [12,9,"#fbbf24"],[15,9,"#fbbf24"],
-  // Legs
-  [5,11,"#1e3a8a"],[6,11,"#1e3a8a"],[7,11,"#1e3a8a"],[8,11,"#1e3a8a"],[9,11,"#1e3a8a"],[10,11,"#1e3a8a"],
-  [5,12,"#1e3a8a"],[6,12,S],[7,12,S],[8,12,S],[9,12,S],[10,12,"#1e3a8a"],
-];
-
-// ── Default / unknown agent ────────────────────────────────────────
-const defaultPixels: Pixel[] = [
-  [6,1,"#6366f1"],[7,1,"#6366f1"],[8,1,"#6366f1"],[9,1,"#6366f1"],
-  [5,2,"#6366f1"],[6,2,"#818cf8"],[7,2,"#818cf8"],[8,2,"#818cf8"],[9,2,"#818cf8"],[10,2,"#6366f1"],
-  [5,3,S],[6,3,S],[7,3,S],[8,3,S],[9,3,S],[10,3,S],
-  [5,4,S],[6,4,O],[7,4,S],[8,4,S],[9,4,O],[10,4,S],
-  [6,5,Sd],[7,5,S],[8,5,S],[9,5,Sd],
-  [4,6,"#4338ca"],[5,6,"#6366f1"],[6,6,"#6366f1"],[7,6,"#6366f1"],[8,6,"#6366f1"],[9,6,"#6366f1"],[10,6,"#6366f1"],[11,6,"#4338ca"],
-  [4,7,"#4338ca"],[5,7,"#6366f1"],[6,7,"#818cf8"],[7,7,"#6366f1"],[8,7,"#6366f1"],[9,7,"#818cf8"],[10,7,"#6366f1"],[11,7,"#4338ca"],
-  [4,8,"#4338ca"],[5,8,"#6366f1"],[6,8,"#6366f1"],[7,8,"#6366f1"],[8,8,"#6366f1"],[9,8,"#6366f1"],[10,8,"#6366f1"],[11,8,"#4338ca"],
-  [5,9,"#4338ca"],[6,9,"#4338ca"],[7,9,"#4338ca"],[8,9,"#4338ca"],[9,9,"#4338ca"],[10,9,"#4338ca"],
-  [5,10,"#4338ca"],[6,10,S],[7,10,S],[8,10,S],[9,10,S],[10,10,"#4338ca"],
-];
-
-const SPRITES: Record<string, SpriteDef> = {
-  scaffolder:      { pixels: scaffolderPixels },
-  "backend-coder": { pixels: backendPixels },
-  "frontend-coder":{ pixels: frontendPixels },
-  tester:          { pixels: testerPixels },
-  reviewer:        { pixels: reviewerPixels },
-  planner:         { pixels: plannerPixels },
-  architect:       { pixels: architectPixels },
-  default:         { pixels: defaultPixels },
-};

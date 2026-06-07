@@ -36,8 +36,25 @@ export function RepoSelector({
 
   return (
     <div className="pixel-box-raised p-4 space-y-3">
-      <div style={{ fontSize: 8, color: "var(--ds-accent)", letterSpacing: "0.08em" }}>
-        REPO CONTEXT <span style={{ color: "var(--ds-text-tertiary)" }}>(OPTIONAL)</span>
+      <div>
+        <p
+          className="font-medium"
+          style={{
+            fontSize: "var(--ds-text-sm)",
+            color: "var(--ds-text)",
+          }}
+        >
+          Working on an existing repo?
+        </p>
+        <p
+          className="mt-0.5"
+          style={{
+            fontSize: "var(--ds-text-xs)",
+            color: "var(--ds-text-tertiary)",
+          }}
+        >
+          Optional — point me at a local path and I&apos;ll use it as context.
+        </p>
       </div>
 
       {/* Ingest input */}
@@ -81,7 +98,7 @@ export function RepoSelector({
               letterSpacing: "0.06em",
             }}
           >
-            NONE (GREENFIELD)
+            Start from scratch (no repo)
           </button>
         </li>
 

@@ -16,106 +16,52 @@ interface StepperRailProps {
   onJump: (id: string) => void;
 }
 
+/**
+ * Quiet vertical step indicator. A hairline with small numbered dots,
+ * a peek label on hover, and a single clay accent ring for the active
+ * step. No glow, no chunk — meant to recede until the user scans it.
+ */
 export function StepperRail({ steps, onJump }: StepperRailProps) {
   return (
     <aside
-      className="hidden lg:flex fixed left-4 xl:left-8 top-1/2 -translate-y-1/2 z-40 flex-col"
+      className="fixed left-4 top-1/2 z-40 hidden -translate-y-1/2 flex-col lg:flex xl:left-8"
       aria-label="Section navigation"
-      style={{ gap: 0 }}
     >
       {steps.map((s, i) => {
         const isFirst = i === 0;
-        const isLast = i === steps.length - 1;
         return (
           <div key={s.id} className="flex flex-col items-center">
-            {/* connector line above (not for first) */}
             {!isFirst && (
-              <div
+              <span
+                aria-hidden
+                className="block w-px"
                 style={{
-                  width: 2,
-                  height: 28,
-                  background: s.ready
-                    ? "var(--gold-dim)"
-                    : "var(--border-hi)",
-                  opacity: s.ready ? 1 : 0.3,
+                  height: 22,
+                  background:
+                    s.ready
+                      ? "var(--ds-border-strong)"
+                      : "var(--ds-border-subtle)",
                 }}
               />
             )}
-
             <button
               type="button"
               onClick={() => onJump(s.id)}
               disabled={!s.ready}
-              className={cn(
-                "group relative flex items-center transition-opacity",
-                !s.ready && "opacity-40 cursor-not-allowed",
-              )}
-              style={{
-                background: "transparent",
-                border: "none",
-                padding: 0,
-                cursor: s.ready ? "pointer" : "not-allowed",
-              }}
               title={s.label}
+              className={cn(
+                "group relative flex items-center bg-transparent p-0",
+                s.ready ? "cursor-pointer" : "cursor-not-allowed opacity-50",
+              )}
             >
-              {/* status box */}
+              <Dot step={s} />
               <span
+                className="pointer-events-none ml-3 whitespace-nowrap rounded-ds-sm border px-2 py-1 text-[11px] font-medium opacity-0 transition-opacity group-hover:opacity-100"
                 style={{
-                  width: 36,
-                  height: 36,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontFamily: "var(--font-heading)",
-                  fontSize: "0.9em",
-                  fontWeight: "bold",
-                  border: `2px solid ${
-                    s.active
-                      ? "var(--gold)"
-                      : s.state === "done"
-                        ? "var(--green-bright)"
-                        : s.state === "failed"
-                          ? "var(--red-bright)"
-                          : "var(--border-hi)"
-                  }`,
-                  background: s.active
-                    ? "color-mix(in srgb, var(--gold) 18%, var(--bg-panel))"
-                    : s.state === "done"
-                      ? "color-mix(in srgb, var(--green-bright) 18%, var(--bg-panel))"
-                      : "var(--bg-panel)",
-                  color: s.active
-                    ? "var(--gold)"
-                    : s.state === "done"
-                      ? "var(--green-bright)"
-                      : s.state === "failed"
-                        ? "var(--red-bright)"
-                        : "var(--text-dim)",
-                  boxShadow: s.active
-                    ? "0 0 12px color-mix(in srgb, var(--gold) 40%, transparent)"
-                    : "2px 2px 0 var(--border-lo)",
-                  transition: "all 0.2s",
-                  borderRadius: "var(--panel-radius)",
-                }}
-              >
-                {s.state === "done" ? "✓" : s.state === "in-progress" ? (
-                  <span className="cursor-blink">●</span>
-                ) : s.num}
-              </span>
-
-              {/* hover label */}
-              <span
-                className="ml-3 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap"
-                style={{
-                  fontFamily: "var(--font-heading)",
-                  fontSize: "0.7em",
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: s.active ? "var(--gold)" : "var(--text-dim)",
-                  background: "var(--bg-panel)",
-                  border: "1px solid var(--border-hi)",
-                  padding: "4px 8px",
-                  borderRadius: "var(--panel-radius)",
-                  boxShadow: "2px 2px 0 var(--border-lo)",
+                  background: "var(--ds-surface-2)",
+                  borderColor: "var(--ds-border)",
+                  color: "var(--ds-text)",
+                  fontFamily: "var(--ds-font-sans)",
                 }}
               >
                 {s.label}
@@ -125,5 +71,65 @@ export function StepperRail({ steps, onJump }: StepperRailProps) {
         );
       })}
     </aside>
+  );
+}
+
+function Dot({ step }: { step: RailStep }) {
+  const isActive = step.active;
+  const { state, num } = step;
+
+  // Visual model:
+  //  - active   = clay-filled, soft accent ring
+  //  - done     = sage outline with check
+  //  - failed   = rust outline with ×
+  //  - in-progress (but not active) = clay outline
+  //  - pending  = quiet outline
+  const styles: React.CSSProperties = {
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontFamily: "var(--ds-font-sans)",
+    fontSize: 11,
+    fontWeight: 600,
+    border: "1px solid",
+    transition: "all 150ms cubic-bezier(0.2, 0, 0, 1)",
+  };
+
+  if (state === "done") {
+    Object.assign(styles, {
+      borderColor: "var(--ds-success)",
+      background: "var(--ds-success-soft)",
+      color: "var(--ds-success)",
+    });
+  } else if (state === "failed") {
+    Object.assign(styles, {
+      borderColor: "var(--ds-danger)",
+      background: "var(--ds-danger-soft)",
+      color: "var(--ds-danger)",
+    });
+  } else if (isActive || state === "in-progress") {
+    Object.assign(styles, {
+      borderColor: "var(--ds-accent)",
+      background: isActive ? "var(--ds-accent)" : "transparent",
+      color: isActive ? "var(--ds-accent-text)" : "var(--ds-accent)",
+      boxShadow: isActive
+        ? "0 0 0 3px var(--ds-accent-soft)"
+        : "none",
+    });
+  } else {
+    Object.assign(styles, {
+      borderColor: "var(--ds-border)",
+      background: "transparent",
+      color: "var(--ds-text-tertiary)",
+    });
+  }
+
+  return (
+    <span style={styles}>
+      {state === "done" ? "✓" : state === "failed" ? "×" : num}
+    </span>
   );
 }
