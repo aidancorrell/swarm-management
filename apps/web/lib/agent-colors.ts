@@ -4,7 +4,7 @@
  * Unknown agents fall back to a muted indigo.
  */
 
-export const FALLBACK_AGENT_COLOR = "#6366f1";
+export const FALLBACK_AGENT_COLOR = "#c8765a"; // clay (brand)
 
 export function agentColor(id: string): string {
   return `var(--agent-${id}, ${FALLBACK_AGENT_COLOR})`;

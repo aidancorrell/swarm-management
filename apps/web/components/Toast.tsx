@@ -123,9 +123,13 @@ function ToastViewport({
           key={t.id}
           role={t.level === "error" ? "alert" : "status"}
           className={[
-            "pointer-events-auto px-4 py-3 border text-sm shadow-lg",
-            "bg-[var(--bg-panel,#fff)] text-[var(--text-primary,#000)]",
-            t.level === "error" ? "border-red-500" : "border-current",
+            "pointer-events-auto rounded-ds px-4 py-3 text-[var(--ds-text-sm)] shadow-ds",
+            "bg-[var(--ds-surface-2)] text-[var(--ds-text)] border",
+            t.level === "error"
+              ? "border-[var(--ds-danger)]"
+              : t.level === "success"
+                ? "border-[color-mix(in_srgb,var(--ds-success)_50%,transparent)]"
+                : "border-[var(--ds-border)]",
           ].join(" ")}
         >
           <div className="flex items-start gap-3">

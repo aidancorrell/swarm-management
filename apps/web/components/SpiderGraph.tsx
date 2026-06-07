@@ -23,7 +23,7 @@ interface SpiderGraphProps {
 export function SpiderGraph({
   abilities,
   size = 160,
-  color = "#6366f1",
+  color = "var(--ds-accent, #c8765a)",
   label,
   selected = false,
   onSelect,
@@ -109,7 +109,7 @@ export function SpiderGraph({
             key={p}
             points={ringPolygon(p)}
             fill="none"
-            stroke="#1a2a4a"
+            style={{ stroke: "var(--ds-border, #2a2a30)" }}
             strokeWidth={0.75}
           />
         ))}
@@ -127,7 +127,7 @@ export function SpiderGraph({
                 y1={cy}
                 x2={x}
                 y2={y}
-                stroke="#1a2a4a"
+                style={{ stroke: "var(--ds-border, #2a2a30)" }}
                 strokeWidth={0.75}
               />
               <text
@@ -136,8 +136,10 @@ export function SpiderGraph({
                 fontSize={7}
                 textAnchor={anchor}
                 dominantBaseline="middle"
-                fill="#4a6fa5"
-                fontFamily="monospace"
+                style={{
+                  fill: "var(--ds-text-tertiary, #6e6456)",
+                  fontFamily: "var(--ds-font-mono, monospace)",
+                }}
               >
                 {axisLabel}
               </text>
@@ -172,14 +174,15 @@ export function SpiderGraph({
             top: tooltipPos.y + 8,
             zIndex: 50,
             pointerEvents: "none",
-            background: "#0a1525",
-            color: "#e2e8f0",
-            border: "2px solid #4fc3f7",
-            padding: "6px 8px",
-            fontSize: 10,
-            minWidth: 120,
-            boxShadow: "3px 3px 0 #070b14",
-            fontFamily: "monospace",
+            background: "var(--ds-surface-2, #1c1814)",
+            color: "var(--ds-text, #f3ede3)",
+            border: "1px solid var(--ds-border, rgba(245,230,215,0.10))",
+            borderRadius: "var(--ds-radius, 8px)",
+            padding: "8px 10px",
+            fontSize: 11,
+            minWidth: 140,
+            boxShadow: "var(--ds-shadow, 0 4px 16px -4px rgba(0,0,0,0.5))",
+            fontFamily: "var(--ds-font-sans, sans-serif)",
           }}
         >
           {entries.map(([axisLabel, score]) => (
@@ -188,18 +191,25 @@ export function SpiderGraph({
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
-                marginBottom: 3,
+                gap: 8,
+                marginBottom: 4,
               }}
             >
-              <span style={{ width: 60, flexShrink: 0, color: "#94a3b8" }}>
+              <span
+                style={{
+                  width: 64,
+                  flexShrink: 0,
+                  color: "var(--ds-text-secondary, #a99e8d)",
+                  fontSize: 10,
+                }}
+              >
                 {axisLabel}
               </span>
               <div
                 style={{
                   flex: 1,
                   height: 4,
-                  background: "#334155",
+                  background: "var(--ds-surface-4, #322c25)",
                   borderRadius: 2,
                   overflow: "hidden",
                 }}
@@ -213,7 +223,15 @@ export function SpiderGraph({
                   }}
                 />
               </div>
-              <span style={{ width: 24, textAlign: "right", color: "#f1f5f9" }}>
+              <span
+                style={{
+                  width: 24,
+                  textAlign: "right",
+                  color: "var(--ds-text, #f3ede3)",
+                  fontVariantNumeric: "tabular-nums",
+                  fontSize: 10,
+                }}
+              >
                 {score}
               </span>
             </div>
@@ -222,7 +240,10 @@ export function SpiderGraph({
       )}
 
       {label && (
-        <figcaption className="text-[10px] font-medium text-slate-500 tracking-wide uppercase">
+        <figcaption
+          className="text-[10px] font-medium tracking-wide uppercase"
+          style={{ color: "var(--ds-text-tertiary, #6e6456)" }}
+        >
           {label}
         </figcaption>
       )}

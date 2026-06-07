@@ -12,19 +12,21 @@ interface AgentRosterProps {
   mode?: "view" | "select";
 }
 
-// Per-agent hues mirroring JobView so the colors stay consistent.
+// Per-agent hues — earth-tone curated palette, mirroring globals.css
+// agent identity tokens so spider charts and other agent visuals stay
+// consistent across the app.
 const AGENT_COLORS: Record<string, string> = {
-  scaffolder: "#0ea5e9",
-  "backend-coder": "#6366f1",
-  "frontend-coder": "#ec4899",
-  tester: "#10b981",
-  reviewer: "#f59e0b",
-  architect: "#8b5cf6",
-  planner: "#64748b",
+  architect:        "#c8765a", // clay
+  planner:          "#d4a574", // sand
+  scaffolder:       "#c89b3c", // ochre
+  "backend-coder":  "#7a9b5e", // sage
+  "frontend-coder": "#b6664c", // burnt sienna
+  tester:           "#6f8fa3", // slate-teal
+  reviewer:         "#a1755a", // taupe
 };
 
 function agentColor(agentId: string): string {
-  return AGENT_COLORS[agentId] ?? "#6366f1";
+  return AGENT_COLORS[agentId] ?? "#c8765a";
 }
 
 export function AgentRoster({
@@ -58,19 +60,19 @@ export function AgentRoster({
               isSelect && onSelect ? () => onSelect(agent.id) : undefined
             }
             className={cn(
-              "flex shrink-0 flex-col items-center rounded-lg border bg-white p-3 text-center",
-              "transition-shadow",
-              isSelect && "cursor-pointer hover:shadow-md",
+              "flex shrink-0 flex-col items-center rounded-ds border bg-[var(--ds-surface-2)] p-3 text-center",
+              "transition-colors",
+              isSelect && "cursor-pointer hover:bg-[var(--ds-surface-3)]",
               isSelected
-                ? "border-indigo-400 shadow-md ring-2 ring-indigo-300"
-                : "border-slate-100",
+                ? "border-[var(--ds-accent)] shadow-ds-sm"
+                : "border-[var(--ds-border-subtle)]",
             )}
-            style={{ minWidth: 120 }}
+            style={{ minWidth: 124 }}
           >
             {hasAbilities ? (
               <SpiderGraph
                 abilities={flat}
-                size={100}
+                size={104}
                 color={color}
                 selected={isSelected}
                 onSelect={
@@ -79,27 +81,33 @@ export function AgentRoster({
               />
             ) : (
               <div
+                className="flex h-[104px] w-[104px] items-center justify-center"
                 style={{
-                  width: 100,
-                  height: 100,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#94a3b8",
+                  color: "var(--ds-text-tertiary)",
                   fontSize: 11,
+                  fontFamily: "var(--ds-font-sans)",
                 }}
               >
                 No ability data
               </div>
             )}
 
-            <p className="mt-1 max-w-[100px] truncate text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+            <p
+              className="mt-2 max-w-[104px] truncate text-[11px] font-semibold tracking-[-0.01em]"
+              style={{ color: "var(--ds-text)" }}
+            >
               {agent.name || agent.id}
             </p>
-            <p className="max-w-[100px] truncate text-[9px] text-slate-400">
+            <p
+              className="max-w-[104px] truncate text-[9px] uppercase tracking-[0.08em]"
+              style={{ color: "var(--ds-text-tertiary)" }}
+            >
               {agent.id}
             </p>
-            <p className="mt-0.5 max-w-[100px] truncate text-[9px] text-slate-400">
+            <p
+              className="mt-0.5 max-w-[104px] truncate font-mono text-[9px]"
+              style={{ color: "var(--ds-text-tertiary)" }}
+            >
               {agent.model.preferred}
             </p>
           </div>

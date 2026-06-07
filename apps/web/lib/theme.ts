@@ -1,26 +1,19 @@
-// Studio is the default: clean editorial aesthetic that reads as
-// professional to enterprise visitors. Arcade and friends stay as
-// opt-in skins users can switch to from the settings panel.
+// The 8-theme pixel system has been retired in favor of the single
+// earth-toned design system (.ds-root + design-system.css). These
+// exports remain as a thin compat layer so existing callers
+// (SettingsPanel, settings page) continue to type-check; switching
+// is a no-op now.
 export const THEMES = [
-  { id: 'studio',   name: 'Studio',      icon: '◯' },
-  { id: 'arcade',   name: 'Arcade',      icon: '🕹' },
-  { id: 'washi',    name: 'Washi',       icon: '🎋' },
-  { id: 'terminal', name: 'Terminal',    icon: '💻' },
-  { id: 'tokyo',    name: 'Tokyo Drift', icon: '🌃' },
-  { id: 'winter',   name: 'Winter',      icon: '❄' },
-  { id: 'beach',    name: 'Beach',       icon: '🏖' },
-  { id: 'forest',   name: 'Forest',      icon: '🌲' },
+  { id: 'swarm', name: 'swarm', icon: '◆' },
 ] as const;
 
 export type ThemeId = typeof THEMES[number]['id'];
-export const DEFAULT_THEME: ThemeId = 'studio';
+export const DEFAULT_THEME: ThemeId = 'swarm';
 
-export function applyTheme(id: ThemeId) {
-  document.documentElement.dataset.theme = id;
-  localStorage.setItem('swarm_theme', id);
+export function applyTheme(_id: ThemeId) {
+  // No-op: single theme. Kept for API compatibility.
 }
 
 export function getSavedTheme(): ThemeId {
-  if (typeof window === 'undefined') return DEFAULT_THEME;
-  return (localStorage.getItem('swarm_theme') as ThemeId) ?? DEFAULT_THEME;
+  return DEFAULT_THEME;
 }

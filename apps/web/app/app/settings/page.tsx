@@ -29,7 +29,7 @@ import {
   listSecretNames,
   putSecret,
 } from "@/lib/api";
-import { THEMES, type ThemeId, applyTheme, getSavedTheme } from "@/lib/theme";
+import { THEMES, DEFAULT_THEME, type ThemeId, applyTheme, getSavedTheme } from "@/lib/theme";
 
 interface GhAppInfo {
   configured: boolean;
@@ -241,7 +241,7 @@ function GitHubSection() {
                     </p>
                   </div>
                   {inst.suspended_at && (
-                    <span className="text-xs uppercase text-red-500">
+                    <span className="text-xs uppercase text-[var(--ds-danger)]">
                       suspended
                     </span>
                   )}
@@ -368,7 +368,7 @@ function SecretsSection() {
 // ---------------------------------------------------------------------------
 
 function ThemeSection() {
-  const [theme, setTheme] = useState<ThemeId>("studio");
+  const [theme, setTheme] = useState<ThemeId>(DEFAULT_THEME);
 
   useEffect(() => {
     setTheme(getSavedTheme());

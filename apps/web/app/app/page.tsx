@@ -414,62 +414,48 @@ export default function Home() {
   return (
     <>
       {/* Top bar (sticky, always visible) */}
-      <div
-        className="sticky top-0 z-50"
-        style={{
-          background: "color-mix(in srgb, var(--bg-deep) 90%, transparent)",
-          borderBottom: "1px solid var(--border-hi)",
-          backdropFilter: "blur(8px)",
-        }}
-      >
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-4 py-3">
+      <div className="sticky top-0 z-50 border-b border-[var(--ds-border-subtle)] bg-[color-mix(in_srgb,var(--ds-bg)_82%,transparent)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-5 py-3">
           <button
+            type="button"
             onClick={() => jumpToSection("prompt")}
-            style={{
-              fontFamily: "var(--font-heading)",
-              fontSize: "1em",
-              letterSpacing: "0.15em",
-              color: "var(--gold)",
-              background: "transparent",
-              border: "none",
-              cursor: "pointer",
-              padding: 0,
-            }}
-            className="text-glow-gold"
+            className="flex items-center gap-2.5"
             title="Back to top"
           >
-            ★ SWARM
+            <span className="grid h-7 w-7 place-items-center rounded-ds-sm bg-[var(--ds-accent)] text-[13px] font-bold text-[var(--ds-accent-text)]">
+              s
+            </span>
+            <span className="text-[var(--ds-text-md)] font-semibold tracking-[-0.02em] text-[var(--ds-text)]">
+              swarm
+            </span>
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             {step !== "prompt" && (
               <button
                 type="button"
                 onClick={reset}
-                className="btn-pixel btn-pixel-secondary"
-                style={{ fontSize: "0.65em" }}
+                className="inline-flex h-8 items-center rounded-ds-sm border border-[var(--ds-border)] bg-transparent px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
                 title="Start a new mission"
               >
-                ← NEW MISSION
+                ← New mission
               </button>
             )}
             <WorkspaceSwitcher />
             <Link
               href="/app/jobs"
-              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              className="hidden sm:inline-flex h-8 items-center rounded-ds-sm px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
               title="Past jobs"
             >
-              JOBS
+              Jobs
             </Link>
             <Link
               href="/app/settings"
-              className="text-xs px-2 py-1 border border-current opacity-70 hover:opacity-100"
+              className="hidden sm:inline-flex h-8 items-center rounded-ds-sm px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-3)] hover:text-[var(--ds-text)] transition-colors"
               title="Settings"
             >
-              ⚙ SETTINGS
+              Settings
             </Link>
-            {/* Kept for quick theme + legacy API key access; superseded by
-                /app/settings for everything else. Will be removed once
-                D5 stabilises. */}
+            {/* Legacy quick-access dropdown; will retire once D5 stabilises. */}
             <SettingsPanel />
           </div>
         </div>
