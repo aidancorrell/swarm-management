@@ -21,14 +21,9 @@ releases are best-effort.
 
 **Please do not file a public GitHub issue for security reports.**
 
-Report privately via either:
-
-- **GitHub Security Advisories** — preferred. Use the
-  ["Report a vulnerability"](https://github.com/aidancorrell/swarm-management/security/advisories/new)
-  button on the repo's Security tab. This keeps the report private
-  until a fix ships and gives us a CVE workflow.
-- **Email** — `security@swarm.dev`  *(placeholder address — replace
-  with your real contact before opening signups)*.
+Report privately via [GitHub Security Advisories](https://github.com/aidancorrell/swarm-management/security/advisories/new) — use the
+"Report a vulnerability" button on the repo's Security tab. This keeps
+the report private until a fix ships and gives us a CVE workflow.
 
 Please include:
 
