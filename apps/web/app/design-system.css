@@ -52,8 +52,9 @@
   --ds-info-soft:    color-mix(in srgb, var(--ds-info) 16%, transparent);
 
   /* ---- Typography ---- */
-  --ds-font-sans: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --ds-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+  --ds-font-sans:  'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ds-font-mono:  'Geist Mono', ui-monospace, 'SF Mono', monospace;
+  --ds-font-serif: 'Instrument Serif', Georgia, 'Hoefler Text', serif;
 
   /* Modular type scale (1.25 major-third-ish, tuned for UI) */
   --ds-text-xs:   0.75rem;   /* 12 — meta */
@@ -89,7 +90,7 @@
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-feature-settings: 'cv05' 1, 'ss01' 1; /* Inter Tight refinements */
+  font-feature-settings: 'ss01' 1, 'cv11' 1; /* Geist single-storey a + alt 6/9 */
 }
 
 /* Headings inside the design system read tight + editorial. */

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -40,9 +40,9 @@
   --text-dim:   var(--ds-text-secondary);
   --text-gold:  var(--ds-accent);
 
-  --font-heading: 'Inter Tight', system-ui, sans-serif;
-  --font-body:    'Inter Tight', system-ui, sans-serif;
-  --font-mono:    'JetBrains Mono', ui-monospace, monospace;
+  --font-heading: 'Geist', system-ui, sans-serif;
+  --font-body:    'Geist', system-ui, sans-serif;
+  --font-mono:    'Geist Mono', ui-monospace, monospace;
   --font-size-base: 15px;
 
   --titlebar-from: var(--ds-surface-2);

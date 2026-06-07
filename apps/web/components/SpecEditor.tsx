@@ -3,8 +3,9 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Button, Card, Spinner, Textarea } from "@/components/ui";
 
-type Tab = "edit" | "preview";
+type Tab = "preview" | "edit";
 
 export function SpecEditor({
   value,
@@ -22,93 +23,112 @@ export function SpecEditor({
   onReset: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("preview");
-  const showEdit = !streaming;
+  const showTabs = !streaming;
 
   return (
-    <section className="pixel-box overflow-hidden space-y-0">
-      <div className="pixel-titlebar justify-between">
-        <span>
-          TECH SPEC
-          {streaming && (
-            <span style={{ color: "#4fc3f7", marginLeft: 8 }}>
-              <span className="cursor-blink">█</span> STREAMING…
+    <Card tone="raised" pad="none" className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--ds-border-subtle)] px-5 py-3">
+        <div className="flex items-center gap-2">
+          <span className="text-[var(--ds-text-sm)] font-semibold text-[var(--ds-text)]">
+            Spec
+          </span>
+          {streaming ? (
+            <span className="flex items-center gap-2 text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]">
+              <Spinner size={12} /> drafting…
             </span>
-          )}
-        </span>
-        {showEdit && (
-          <div className="flex" style={{ gap: 0 }}>
-            {(["preview", "edit"] as Tab[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                style={{
-                  fontFamily: "'Press Start 2P', monospace",
-                  fontSize: 7,
-                  padding: "4px 10px",
-                  background: tab === t ? "#ffd700" : "transparent",
-                  color: tab === t ? "#070b14" : "#4a6fa5",
-                  border: `1px solid ${tab === t ? "#ffd700" : "#1a2a4a"}`,
-                  cursor: "pointer",
-                  letterSpacing: "0.06em",
-                }}
-              >
-                {t.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        )}
+          ) : null}
+        </div>
+        {showTabs ? <TabToggle tab={tab} onChange={setTab} /> : null}
       </div>
 
-      <div className="p-4 space-y-4">
+      <div className="space-y-5 p-5">
         {streaming || tab === "preview" ? (
           <div
-            className="prose max-w-none pixel-box-sunken"
-            style={{ padding: 16, minHeight: 120 }}
+            className="prose max-w-none rounded-ds border"
+            style={{
+              background: "var(--ds-surface-1)",
+              borderColor: "var(--ds-border-subtle)",
+              padding: 18,
+              minHeight: 140,
+            }}
           >
             {value ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
             ) : (
-              <p style={{ fontFamily: "'VT323', monospace", fontSize: 14, color: "#2a4060" }}>
-                {streaming ? "Drafting…" : "Spec will appear here."}
+              <p
+                className="m-0 text-[var(--ds-text-sm)] italic"
+                style={{ color: "var(--ds-text-tertiary)", fontFamily: "var(--ds-font-serif)" }}
+              >
+                {streaming
+                  ? "Drafting…"
+                  : "I'll write the spec here once we get going."}
               </p>
             )}
           </div>
         ) : (
-          <textarea
+          <Textarea
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            rows={24}
-            className="input-pixel"
+            rows={22}
+            placeholder="Edit the spec…"
           />
         )}
 
-        {!streaming && value && (
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onApprove}
-              disabled={busy}
-              className="btn-pixel btn-pixel-green"
-            >
+        {!streaming && value ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={onApprove} disabled={busy}>
               {busy ? (
-                <span className="flex items-center gap-2">
-                  <span className="cursor-blink">█</span> PLANNING…
-                </span>
+                <>
+                  <Spinner size={14} /> Planning…
+                </>
               ) : (
-                "▶ APPROVE & GENERATE PLAN"
+                "Looks good — plan it"
               )}
-            </button>
-            <button
-              type="button"
-              onClick={onReset}
-              className="btn-pixel btn-pixel-secondary"
-            >
-              ← START OVER
-            </button>
+            </Button>
+            <Button variant="ghost" onClick={onReset}>
+              ← Start over
+            </Button>
           </div>
-        )}
+        ) : null}
       </div>
-    </section>
+    </Card>
+  );
+}
+
+function TabToggle({
+  tab,
+  onChange,
+}: {
+  tab: Tab;
+  onChange: (t: Tab) => void;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label="Spec view"
+      className="inline-flex rounded-ds-sm border border-[var(--ds-border)] p-0.5"
+      style={{ background: "var(--ds-surface-1)" }}
+    >
+      {(["preview", "edit"] as Tab[]).map((t) => {
+        const active = tab === t;
+        return (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t)}
+            className="rounded-ds-sm px-3 py-1 text-[12px] font-medium capitalize transition-colors"
+            style={{
+              background: active ? "var(--ds-accent)" : "transparent",
+              color: active ? "var(--ds-accent-text)" : "var(--ds-text-secondary)",
+              cursor: "pointer",
+            }}
+          >
+            {t}
+          </button>
+        );
+      })}
+    </div>
   );
 }

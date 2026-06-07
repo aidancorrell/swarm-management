@@ -63,7 +63,13 @@ export default function LandingPage() {
           <h1 className="mx-auto max-w-3xl text-[clamp(2.5rem,6vw,4rem)] font-semibold leading-[1.05] tracking-[-0.035em]">
             From prompt to PR,
             <br />
-            <span className="text-[var(--ds-text-secondary)]">
+            <span
+              className="italic font-normal text-[var(--ds-text-secondary)]"
+              style={{
+                fontFamily: "var(--ds-font-serif)",
+                letterSpacing: "-0.01em",
+              }}
+            >
               or prompt to project.
             </span>
           </h1>

@@ -1,12 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { cn } from "@/lib/utils";
 import { downloadJobUrl } from "@/lib/api";
-import type { AgentInfo, JobRun, RetryTaskOptions, TaskRun, TaskStatus } from "@/lib/api";
+import type {
+  AgentInfo,
+  JobRun,
+  RetryTaskOptions,
+  TaskRun,
+  TaskStatus,
+} from "@/lib/api";
 import { SpiderGraph, flattenAbilities } from "./SpiderGraph";
 import { AgentSprite, type SpriteState } from "./AgentSprite";
-import { agentColor, agentColorMix } from "@/lib/agent-colors";
+import { agentColor } from "@/lib/agent-colors";
+import {
+  Badge,
+  Button,
+  Card,
+  Progress,
+  Spinner,
+  StatusBadge,
+} from "@/components/ui";
 
 const AGENT_ABILITIES: Record<string, Record<string, number>> = {
   scaffolder:      { python:80, typescript:80, go:70, rust:70, build_config:90, api_design:60, scaffolding:95, implementation:30 },
@@ -37,26 +50,31 @@ export function JobView({
   agents?: AgentInfo[];
   onTaskRetry?: (taskId: string, opts: RetryTaskOptions) => Promise<void>;
 }) {
+  // ── Starting state ─────────────────────────────────────────
   if (running && !job) {
     return (
-      <div className="pixel-box p-6 text-center">
-        <div className="pixel-titlebar mb-4">JOB STARTING</div>
-        <div className="flex items-center justify-center gap-4">
-          <span className="inline-block h-3 w-3 bg-[#4fc3f7] cursor-blink" />
-          <span style={{ fontSize: 9, color: "#4fc3f7" }}>INITIALIZING SWARM…</span>
+      <Card tone="raised" pad="lg" className="text-center">
+        <div className="flex items-center justify-center gap-3">
+          <Spinner size={16} />
+          <span className="text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)]">
+            Spinning up — gathering the agents…
+          </span>
         </div>
-      </div>
+      </Card>
     );
   }
 
+  // ── Pre-job error ──────────────────────────────────────────
   if (error && !job) {
     return (
-      <div className="pixel-box" style={{ borderColor: "#ef5350" }}>
-        <div className="pixel-titlebar" style={{ background: "linear-gradient(90deg,#4a0a0a,#8b1a1a,#4a0a0a)" }}>
-          ERROR
-        </div>
-        <div className="p-4" style={{ fontSize: 9, color: "#ef5350" }}>{error}</div>
-      </div>
+      <Card tone="raised" className="border-[var(--ds-danger)]">
+        <p className="text-[var(--ds-text-sm)] font-medium text-[var(--ds-danger)]">
+          Couldn&apos;t start the job
+        </p>
+        <p className="mt-1 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)]">
+          {error}
+        </p>
+      </Card>
     );
   }
 
@@ -67,110 +85,108 @@ export function JobView({
   const deployedAgentIds = [...new Set(taskList.map((t) => t.agent_id))];
   const completedCount = taskList.filter((t) => t.status === "completed").length;
   const total = taskList.length;
-  const pct = total > 0 ? (completedCount / total) * 100 : 0;
+  const pct = total > 0 ? completedCount / total : 0;
 
   return (
-    <section className="space-y-5">
-      {/* ── Job header window ── */}
-      <div className="pixel-box overflow-hidden">
-        <div className="pixel-titlebar justify-between">
-          <span>JOB STATUS</span>
-          <span style={{
-            fontSize: 8,
-            color: job.status === "completed" ? "#66bb6a" : job.status === "failed" ? "#ef5350" : "#4fc3f7",
-            letterSpacing: "0.1em",
-          }}>
-            {job.status.toUpperCase()}
-          </span>
-        </div>
-        <div className="p-4 space-y-3">
-          <div style={{ fontSize: 8, color: "#94a3b8", fontFamily: "monospace" }}>
-            {job.job_id}
+    <section className="space-y-6">
+      {/* ── Job header ────────────────────────────────────── */}
+      <Card tone="raised" pad="none" className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ds-border-subtle)] px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-[var(--ds-text-md)] font-semibold tracking-[-0.02em] text-[var(--ds-text)]">
+              Job progress
+            </h3>
+            <p className="mt-0.5 ds-tabular truncate font-mono text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]">
+              {job.job_id}
+            </p>
           </div>
-          {/* Pixel progress bar */}
-          <div className="space-y-1">
-            <div className="pixel-progress-track">
-              <div className="pixel-progress-fill" style={{ width: `${pct}%` }} />
-            </div>
-            <div style={{ fontSize: 7, color: "#94a3b8" }}>
-              {completedCount}/{total} TASKS COMPLETE
-            </div>
-          </div>
-          {job.workspace && (
-            <div style={{ fontSize: 7, color: "#4a6fa5", fontFamily: "monospace", wordBreak: "break-all" }}>
-              WORKSPACE: {job.workspace}
-            </div>
-          )}
-          {job.pr_url && (
-            <a
-              href={job.pr_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-pixel btn-pixel-green inline-block"
-              style={{ fontSize: 7 }}
-            >
-              ▶ VIEW PR
-            </a>
-          )}
-          {job.status === "completed" && job.job_id && (
-            <a
-              href={downloadJobUrl(job.job_id)}
-              download
-              className="btn-pixel inline-block ml-2"
-              style={{ fontSize: 7 }}
-            >
-              ↓ DOWNLOAD ZIP
-            </a>
-          )}
+          <StatusBadge status={job.status} />
         </div>
-      </div>
 
-      {/* ── Agent character roster ── */}
-      {deployedAgentIds.length > 0 && (
-        <div className="pixel-box overflow-hidden">
-          <div className="pixel-titlebar">DEPLOYED AGENTS</div>
-          <div className="p-4">
-            <div className="flex flex-wrap gap-4">
-              {deployedAgentIds.map((agentId) => {
-                const liveAgent = agentInfoById.get(agentId);
-                const abilities = liveAgent
-                  ? flattenAbilities(liveAgent.abilities)
-                  : AGENT_ABILITIES[agentId];
-                const color = agentColor(agentId);
-                const agentTasks = taskList.filter((t) => t.agent_id === agentId);
-                const runningTask = agentTasks.find((t) => t.status === "running");
-                const anyRunning = !!runningTask;
-                const anyFailed = agentTasks.some((t) => t.status === "failed");
-                const allDone = agentTasks.every((t) => t.status === "completed");
-                const spriteState = anyRunning ? "working" : anyFailed ? "failed" : allDone ? "done" : "idle";
-                const currentAction = runningTask?.current_action ?? null;
+        <div className="space-y-4 px-5 py-4">
+          <div className="flex items-center gap-4">
+            <Progress value={pct} className="max-w-md" />
+            <span className="ds-tabular shrink-0 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)]">
+              {completedCount} / {total} done
+            </span>
+          </div>
 
-                return (
-                  <AgentCard
-                    key={agentId}
-                    agentId={agentId}
-                    spriteState={spriteState}
-                    currentAction={currentAction}
-                    abilities={abilities}
-                    color={color}
-                    tasks={agentTasks}
-                    modelName={liveAgent?.model.preferred ?? null}
-                    isActive={anyRunning}
-                  />
-                );
-              })}
+          {job.workspace ? (
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]">
+              <span className="uppercase tracking-[0.08em]">workspace</span>
+              <code className="ds-tabular break-all font-mono text-[var(--ds-text-secondary)]">
+                {job.workspace}
+              </code>
+            </p>
+          ) : null}
+
+          {(job.pr_url || job.status === "completed") ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {job.pr_url ? (
+                <a href={job.pr_url} target="_blank" rel="noopener noreferrer">
+                  <Button>View PR ↗</Button>
+                </a>
+              ) : null}
+              {job.status === "completed" && job.job_id ? (
+                <a href={downloadJobUrl(job.job_id)} download>
+                  <Button variant="outline">Download .zip</Button>
+                </a>
+              ) : null}
             </div>
+          ) : null}
+        </div>
+      </Card>
+
+      {/* ── Deployed agents ──────────────────────────────── */}
+      {deployedAgentIds.length > 0 ? (
+        <div className="space-y-3">
+          <SectionEyebrow>The team</SectionEyebrow>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {deployedAgentIds.map((agentId) => {
+              const liveAgent = agentInfoById.get(agentId);
+              const abilities = liveAgent
+                ? flattenAbilities(liveAgent.abilities)
+                : AGENT_ABILITIES[agentId];
+              const color = agentColor(agentId);
+              const agentTasks = taskList.filter((t) => t.agent_id === agentId);
+              const runningTask = agentTasks.find((t) => t.status === "running");
+              const anyRunning = !!runningTask;
+              const anyFailed = agentTasks.some((t) => t.status === "failed");
+              const allDone = agentTasks.every((t) => t.status === "completed");
+              const spriteState = anyRunning
+                ? "working"
+                : anyFailed
+                  ? "failed"
+                  : allDone
+                    ? "done"
+                    : "idle";
+              const currentAction = runningTask?.current_action ?? null;
+
+              return (
+                <AgentCard
+                  key={agentId}
+                  agentId={agentId}
+                  spriteState={spriteState}
+                  currentAction={currentAction}
+                  abilities={abilities}
+                  color={color}
+                  tasks={agentTasks}
+                  modelName={liveAgent?.model.preferred ?? null}
+                  isActive={anyRunning}
+                />
+              );
+            })}
           </div>
         </div>
-      )}
+      ) : null}
 
-      {/* ── Task list ── */}
-      <div className="pixel-box overflow-hidden">
-        <div className="pixel-titlebar">TASK LOG</div>
-        <div className="p-4">
-          <ul className="space-y-3">
+      {/* ── Task list ────────────────────────────────────── */}
+      <div className="space-y-3">
+        <SectionEyebrow>Tasks</SectionEyebrow>
+        <Card tone="flat" pad="none">
+          <ul className="divide-y divide-[var(--ds-border-subtle)]">
             {taskList.map((t) => (
-              <TaskCard
+              <TaskRow
                 key={t.task_id}
                 task={t}
                 agents={agents}
@@ -179,9 +195,19 @@ export function JobView({
               />
             ))}
           </ul>
-        </div>
+        </Card>
       </div>
     </section>
+  );
+}
+
+// ───────────────────────────────────────────────────────────────────
+
+function SectionEyebrow({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-[var(--ds-text-xs)] font-medium uppercase tracking-[0.16em] text-[var(--ds-accent)]">
+      {children}
+    </p>
   );
 }
 
@@ -207,59 +233,60 @@ function AgentCard({
   const done = tasks.filter((t) => t.status === "completed").length;
 
   return (
-    <div
-      className="flex flex-col items-center gap-2 p-3"
+    <Card
+      tone="raised"
+      pad="md"
+      className="relative flex flex-col gap-3"
       style={{
-        background: "var(--bg-card)",
-        border: `2px solid ${isActive ? color : "var(--border-hi)"}`,
+        borderColor: isActive
+          ? "color-mix(in srgb, " + color + " 60%, var(--ds-border-strong))"
+          : "var(--ds-border-subtle)",
         boxShadow: isActive
-          ? `0 0 12px ${agentColorMix(agentId, 27)}, 2px 2px 0 var(--border-lo)`
-          : "2px 2px 0 var(--border-lo)",
-        transition: "border-color 0.3s, box-shadow 0.3s",
-        minWidth: 96,
+          ? "0 0 0 1px " + color + "33, var(--ds-shadow)"
+          : "var(--ds-shadow-sm)",
       }}
     >
-      {/* Speech bubble */}
-      <div style={{ minHeight: 28, display: "flex", alignItems: "flex-end" }}>
+      {/* Header — avatar + name + ratio */}
+      <div className="flex items-start gap-3">
+        <AgentSprite agentId={agentId} state={spriteState} size={40} />
+        <div className="min-w-0 flex-1">
+          <p
+            className="truncate text-[var(--ds-text-sm)] font-semibold tracking-[-0.01em]"
+            style={{ color: "var(--ds-text)" }}
+          >
+            {agentId}
+          </p>
+          {modelName ? (
+            <p className="truncate font-mono text-[11px] text-[var(--ds-text-tertiary)]">
+              {modelName}
+            </p>
+          ) : null}
+        </div>
+        <span className="ds-tabular shrink-0 text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]">
+          {done}/{tasks.length}
+        </span>
+      </div>
+
+      {/* Live action — speech bubble. Stable space so the card doesn't jump. */}
+      <div style={{ minHeight: 36 }}>
         {currentAction ? (
           <div className="speech-bubble">{currentAction}</div>
-        ) : (
-          <div style={{ height: 20 }} />
-        )}
+        ) : null}
       </div>
 
-      {/* Sprite */}
-      <AgentSprite agentId={agentId} state={spriteState} size={64} />
-
-      {/* Name */}
-      <div style={{ fontSize: 7, color, letterSpacing: "0.06em", textTransform: "uppercase", textAlign: "center" }}>
-        {agentId}
-      </div>
-
-      {/* Spider graph */}
-      {abilities && Object.keys(abilities).length >= 3 && (
-        <SpiderGraph abilities={abilities} size={90} color={color} />
-      )}
-
-      {modelName && (
-        <div style={{ fontSize: 6, color: "#4a6fa5", fontFamily: "monospace" }}>{modelName}</div>
-      )}
-      <div style={{ fontSize: 7, color: "#4a6fa5" }}>
-        {done}/{tasks.length} tasks
-      </div>
-    </div>
+      {/* Abilities spider */}
+      {abilities && Object.keys(abilities).length >= 3 ? (
+        <div className="flex justify-center">
+          <SpiderGraph abilities={abilities} size={104} color={color} />
+        </div>
+      ) : null}
+    </Card>
   );
 }
 
-const STATUS_BADGE: Record<TaskStatus, string> = {
-  pending:   "badge-pending",
-  running:   "badge-running",
-  completed: "badge-completed",
-  failed:    "badge-failed",
-  skipped:   "badge-skipped",
-};
+// ───────────────────────────────────────────────────────────────────
 
-function TaskCard({
+function TaskRow({
   task,
   agents,
   onRetry,
@@ -295,83 +322,92 @@ function TaskCard({
   }
 
   return (
-    <li
-      className="p-3 space-y-2"
-      style={{
-        background: "var(--bg-card)",
-        border: `1px solid ${task.status === "running" ? "var(--blue-bright)" : "var(--border-hi)"}`,
-        boxShadow: "2px 2px 0 var(--border-lo)",
-      }}
-    >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <AgentSprite agentId={task.agent_id} state={taskStateToSprite(task.status)} size={24} />
-          <div>
-            <div style={{ fontSize: 8, color, fontFamily: "var(--font-mono)" }}>{task.task_id}</div>
-            <div style={{ fontSize: 7, color: "var(--text-dim)" }}>{task.agent_id}</div>
+    <li className="space-y-3 px-4 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <AgentSprite
+            agentId={task.agent_id}
+            state={taskStateToSprite(task.status)}
+            size={26}
+          />
+          <div className="min-w-0">
+            <p
+              className="ds-tabular truncate font-mono text-[var(--ds-text-sm)]"
+              style={{ color }}
+            >
+              {task.task_id}
+            </p>
+            <p className="truncate text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]">
+              {task.agent_id}
+            </p>
           </div>
         </div>
-        <span
-          className={STATUS_BADGE[task.status]}
-          style={{ fontSize: 7, padding: "2px 8px", letterSpacing: "0.08em" }}
-        >
-          {task.status === "running" && task.current_action
-            ? task.current_action
-            : task.status.toUpperCase()}
-        </span>
+        {task.status === "running" && task.current_action ? (
+          <Badge tone="info" dot pulse>
+            {task.current_action}
+          </Badge>
+        ) : (
+          <StatusBadge status={task.status} />
+        )}
       </div>
 
-      {task.error && (
-        <div style={{ fontSize: 8, color: "var(--red-bright)", fontFamily: "var(--font-mono)" }}>
-          ⚠ {task.error}
+      {task.error ? (
+        <div
+          className="rounded-ds-sm border px-3 py-2 text-[var(--ds-text-sm)]"
+          style={{
+            background: "var(--ds-danger-soft)",
+            borderColor: "color-mix(in srgb, var(--ds-danger) 30%, transparent)",
+            color: "var(--ds-danger)",
+          }}
+        >
+          {task.error}
         </div>
-      )}
+      ) : null}
 
-      {/* Retry controls for failed / skipped tasks */}
-      {isRetryable && (
+      {/* Retry controls */}
+      {isRetryable ? (
         <div className="space-y-2">
           {!showRetry ? (
-            <button
-              type="button"
-              onClick={() => setShowRetry(true)}
-              className="btn-pixel"
-              style={{ fontSize: 7, padding: "4px 10px" }}
-            >
-              ↻ RETRY
-            </button>
+            <Button size="sm" variant="secondary" onClick={() => setShowRetry(true)}>
+              ↻ Retry
+            </Button>
           ) : (
             <div
-              className="space-y-2 p-3"
+              className="space-y-3 rounded-ds-sm border p-3"
               style={{
-                background: "var(--bg-deep)",
-                border: "1px solid var(--border-hi)",
-                fontSize: 8,
+                background: "var(--ds-surface-1)",
+                borderColor: "var(--ds-border-subtle)",
               }}
             >
-              <div style={{ color: "var(--text-gold)", fontSize: 7, letterSpacing: "0.1em" }}>
-                ▸ RETRY OPTIONS
-              </div>
+              <p className="text-[var(--ds-text-xs)] font-medium uppercase tracking-[0.1em] text-[var(--ds-accent)]">
+                Retry options
+              </p>
 
-              {/* Swap agent */}
-              <div className="flex items-center gap-2">
-                <label style={{ fontSize: 7, color: "var(--text-dim)", minWidth: 80 }}>
-                  SWAP AGENT:
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  className="text-[var(--ds-text-xs)] text-[var(--ds-text-tertiary)]"
+                  htmlFor={`swap-${task.task_id}`}
+                  style={{ minWidth: 84 }}
+                >
+                  Swap agent
                 </label>
                 <select
+                  id={`swap-${task.task_id}`}
                   value={swapAgent}
                   onChange={(e) => setSwapAgent(e.target.value)}
                   style={{
-                    fontFamily: "var(--font-heading)",
-                    fontSize: 7,
-                    background: "var(--bg-panel)",
-                    color: swapAgent ? agentColor(swapAgent) : "var(--text-dim)",
-                    border: `1px solid ${swapAgent ? agentColor(swapAgent) : "var(--border-hi)"}`,
-                    padding: "3px 6px",
                     flex: 1,
+                    fontFamily: "var(--ds-font-sans)",
+                    fontSize: 12,
+                    background: "var(--ds-surface-2)",
+                    color: swapAgent ? agentColor(swapAgent) : "var(--ds-text-secondary)",
+                    border: "1px solid var(--ds-border)",
+                    borderRadius: "var(--ds-radius-sm)",
+                    padding: "5px 8px",
                     cursor: "pointer",
                   }}
                 >
-                  <option value="">(keep {task.agent_id})</option>
+                  <option value="">keep {task.agent_id}</option>
                   {agents
                     .filter((a) => a.id !== task.agent_id)
                     .map((a) => (
@@ -382,91 +418,86 @@ function TaskCard({
                 </select>
               </div>
 
-              {/* Include error toggle */}
-              <label
-                className="flex items-center gap-2"
-                style={{ fontSize: 7, color: "var(--text-dim)", cursor: "pointer" }}
-              >
+              <label className="flex cursor-pointer items-center gap-2 text-[var(--ds-text-xs)] text-[var(--ds-text-secondary)]">
                 <input
                   type="checkbox"
                   checked={includeError}
                   onChange={(e) => setIncludeError(e.target.checked)}
-                  style={{ accentColor: "var(--gold)", width: 14, height: 14 }}
+                  style={{ accentColor: "var(--ds-accent)", width: 14, height: 14 }}
                 />
-                INCLUDE ERROR CONTEXT IN PROMPT
+                Include the previous error in the retry prompt
               </label>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleRetryClick}
-                  disabled={retrying}
-                  className="btn-pixel btn-pixel-green"
-                  style={{ fontSize: 7, padding: "5px 12px" }}
-                >
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={handleRetryClick} disabled={retrying}>
                   {retrying ? (
-                    <span className="flex items-center gap-1">
-                      <span className="cursor-blink">█</span> RETRYING…
-                    </span>
+                    <>
+                      <Spinner size={12} /> Retrying…
+                    </>
                   ) : (
-                    "↻ RUN RETRY"
+                    "↻ Run retry"
                   )}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
                   onClick={() => setShowRetry(false)}
                   disabled={retrying}
-                  className="btn-pixel btn-pixel-secondary"
-                  style={{ fontSize: 7, padding: "5px 10px" }}
                 >
-                  CANCEL
-                </button>
+                  Cancel
+                </Button>
               </div>
             </div>
           )}
         </div>
-      )}
+      ) : null}
 
-      {task.tool_calls.length > 0 && (
-        <details style={{ fontSize: 8 }}>
-          <summary style={{ cursor: "pointer", color: "var(--text-dim)", letterSpacing: "0.06em" }}>
-            ▶ {task.tool_calls.length} TOOL CALLS · {task.iterations} TURNS
+      {task.tool_calls.length > 0 ? (
+        <details className="text-[var(--ds-text-xs)]">
+          <summary className="cursor-pointer text-[var(--ds-text-secondary)] hover:text-[var(--ds-text)]">
+            {task.tool_calls.length} tool call
+            {task.tool_calls.length !== 1 ? "s" : ""} · {task.iterations} turn
+            {task.iterations !== 1 ? "s" : ""}
           </summary>
-          <ul className="mt-2 space-y-1 pl-3">
+          <ul className="mt-2 space-y-1 border-l border-[var(--ds-border-subtle)] pl-3">
             {task.tool_calls.map((tc, i) => (
-              <li key={i} style={{ fontFamily: "var(--font-mono)", fontSize: 8, color: "var(--text-dim)" }}>
-                <span style={{ color: "var(--blue-bright)" }}>{tc.name}</span>
+              <li
+                key={i}
+                className="ds-tabular font-mono text-[12px]"
+                style={{ color: "var(--ds-text-tertiary)" }}
+              >
+                <span style={{ color: "var(--ds-info)" }}>{tc.name}</span>
                 {tc.error ? (
-                  <span style={{ color: "var(--red-bright)" }}> ⚠ {tc.error}</span>
+                  <span style={{ color: "var(--ds-danger)" }}>
+                    {" "}
+                    · {tc.error}
+                  </span>
                 ) : (
-                  <span style={{ color: "var(--text-dim)" }}> {tc.duration_ms}ms</span>
+                  <span> · {tc.duration_ms}ms</span>
                 )}
               </li>
             ))}
           </ul>
         </details>
-      )}
+      ) : null}
 
-      {task.output && (
-        <details style={{ fontSize: 8 }}>
-          <summary style={{ cursor: "pointer", color: "var(--text-dim)", letterSpacing: "0.06em" }}>
-            ▶ AGENT OUTPUT
+      {task.output ? (
+        <details className="text-[var(--ds-text-xs)]">
+          <summary className="cursor-pointer text-[var(--ds-text-secondary)] hover:text-[var(--ds-text)]">
+            Agent output
           </summary>
           <pre
-            className="mt-2 whitespace-pre-wrap break-words p-2"
+            className="ds-tabular mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-ds-sm border p-3 font-mono text-[12px] leading-relaxed"
             style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 14,
-              color: "var(--text-dim)",
-              background: "var(--bg-deep)",
-              border: "1px solid var(--border-hi)",
-              lineHeight: 1.4,
+              background: "var(--ds-surface-1)",
+              borderColor: "var(--ds-border-subtle)",
+              color: "var(--ds-text-secondary)",
             }}
           >
             {task.output}
           </pre>
         </details>
-      )}
+      ) : null}
     </li>
   );
 }
