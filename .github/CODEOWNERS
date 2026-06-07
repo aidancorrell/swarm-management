@@ -1,0 +1,14 @@
+# CODEOWNERS — auto-request reviews on touched paths.
+# Lines are evaluated bottom-up; the last matching rule wins.
+#
+# Until the maintainer team grows beyond one, everything routes to the
+# sole maintainer. Add more lines as additional maintainers come on.
+
+* @aidancorrell
+
+# Areas worth flagging separately when more reviewers exist:
+# /packages/core/src/swarm_core/agents/schema.py    @aidancorrell
+# /apps/api/src/swarm_api/auth.py                   @aidancorrell
+# /apps/web/auth.ts                                 @aidancorrell
+# /apps/api/src/swarm_api/secrets_store.py          @aidancorrell
+# /docker/                                          @aidancorrell

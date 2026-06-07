@@ -1,0 +1,53 @@
+name: Community agent submission
+description: Propose a new agent for the community registry.
+title: "[agent] "
+labels: ["agent-submission", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for proposing a community agent! For the full process,
+        see [CONTRIBUTING.md](https://github.com/aidancorrell/swarm-management/blob/main/CONTRIBUTING.md#submitting-a-community-agent).
+
+        In short: the YAML lives in `packages/agents/community/` and
+        must pass `swarm-agent validate`. This issue is for proposing
+        the agent's existence — the actual PR adds the YAML.
+
+  - type: input
+    id: name
+    attributes:
+      label: Agent name (kebab-case)
+      placeholder: e.g. rust-coder, prisma-migration-reviewer
+    validations:
+      required: true
+
+  - type: textarea
+    id: role
+    attributes:
+      label: What is this agent for?
+      description: One paragraph on the role, when the orchestrator would call it, and the output it produces.
+    validations:
+      required: true
+
+  - type: textarea
+    id: model
+    attributes:
+      label: Recommended model + provider
+      description: e.g. claude-opus-4-7 / anthropic
+    validations:
+      required: true
+
+  - type: textarea
+    id: prompts
+    attributes:
+      label: Example prompt the orchestrator would dispatch (optional)
+
+  - type: checkboxes
+    id: validate
+    attributes:
+      label: Pre-flight
+      options:
+        - label: I've run `swarm-agent validate` against the YAML.
+          required: true
+        - label: I've read the Phase 0 agent-schema rules in CLAUDE.md.
+          required: true
