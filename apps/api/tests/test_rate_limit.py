@@ -69,15 +69,19 @@ def test_from_prompt_returns_429_after_burst(
 
     We mock the auto-pipeline to a no-op so the background task doesn't
     try to actually run a real architect/planner/orchestrator chain.
-    The rate-limit gate runs BEFORE the handler, so the mock is only
-    needed to keep the would-pass requests cheap.
+    We also override `get_provider_registry` so the route doesn't 503
+    in CI environments that don't set provider keys — the rate-limit
+    gate is what we're exercising, not the upstream LLM client.
     """
     from swarm_api import auto_pipeline as _auto_pipeline
+    from swarm_api.deps import get_provider_registry
+    from swarm_core.providers import ProviderRegistry
 
     async def _noop_pipeline(**kwargs):
         return None
 
     monkeypatch.setattr(_auto_pipeline, "run_full_pipeline", _noop_pipeline)
+    client.app.dependency_overrides[get_provider_registry] = lambda: ProviderRegistry()
 
     # Override the module-level limiter for a small, deterministic test
     # window. The autouse `_reset_rate_limiters` fixture wipes buckets,
@@ -102,3 +106,4 @@ def test_from_prompt_returns_429_after_burst(
         JOBS_FROM_PROMPT_LIMITER.burst = original_burst
         JOBS_FROM_PROMPT_LIMITER.rate_per_second = original_rate
         WEBHOOK_LIMITER.reset()
+        client.app.dependency_overrides.pop(get_provider_registry, None)
