@@ -39,6 +39,39 @@ from `0.1.0` onward.
   creds aborts the build with the expected error message pointing at
   the GitHub OAuth App registration.
 
+### Roadmap progress (Phase 1 batch)
+- **P1.3** — Backend `assert_auth_secret_is_real()` rejects known
+  placeholder values for `AUTH_SECRET` at `create_app()` time. Pairs
+  with the frontend P1.2 guard. 9 new tests.
+- **P1.6** — `/repos/{id}/embed` is now a 202-returning endpoint that
+  enqueues a FastAPI BackgroundTask, then returns immediately with
+  `{status, repo_id, chunks_pending}`. The synchronous version
+  blocked the request loop for minutes on big repos. 3 new tests.
+- **P1.9** — `pytest --cov` baseline: 69.0% line coverage across the
+  full workspace (300 tests). CI uploads `coverage.xml` to Codecov
+  (non-blocking on fork PRs). Codecov badge added to README.
+- **P1.10** — Release workflow (`.github/workflows/release.yml`).
+  Tag a `v*` commit and CI builds + pushes
+  `ghcr.io/<owner>/swarm-{api,web,sandbox}:<tag>` (linux/amd64 +
+  arm64) and drafts a GitHub Release with auto-generated notes.
+
+### Phase 4 progress
+- **P4.3** — Per-service `cpus` + `memory` limits on `api` and `web`
+  in `docker-compose.yml`. Overridable via env
+  (`API_CPU_LIMIT`/`API_MEMORY_LIMIT`/etc.). Defaults are conservative.
+- **P4.4** — Sandbox image builds as a compose service (`sandbox`,
+  `profiles: ["build-only"]`). Deployers no longer have to remember
+  `make sandbox` separately; `compose --profile build-only build
+  sandbox` does it.
+
+### ROADMAP
+- Rewritten to drop **Phase 5 (GTM)** entirely. Recast as a
+  community-OSS plan: Phase 0 (legal/community gate, done), Phase 1
+  (v0.1.0 release gate), Phase 2 (GitHub App, deferred), Phase 3 (UX
+  polish), Phase 4 (self-hoster trust). Plus a new "Community-OSS
+  additions" section: example agent gallery, contributor walkthroughs,
+  good-first-issue triage pass.
+
 ### Notes
 This release is pre-1.0; the public API surface and CLI flags may
 still change.

@@ -129,6 +129,15 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+    # P4.3 — defence against a runaway agent loop or memory leak eating
+    # the host. Override these via env in a `compose.override.yml` if
+    # your workload genuinely needs more (large repo ingest, long
+    # multi-agent jobs).
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPU_LIMIT:-2.0}"
+          memory: ${API_MEMORY_LIMIT:-2g}
 
   web:
     build:
@@ -152,6 +161,27 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${WEB_CPU_LIMIT:-1.0}"
+          memory: ${WEB_MEMORY_LIMIT:-1g}
+
+  # P4.4 — sandbox image, built but not run as a service. Previously
+  # deployers had to remember `make sandbox` separately; now `docker
+  # compose build sandbox` (or `compose up --build`) produces it
+  # alongside everything else. Tagged so the api service's
+  # SANDBOX_IMAGE default (swarm-sandbox:latest) resolves locally.
+  sandbox:
+    image: swarm-sandbox:latest
+    build:
+      context: docker/sandbox
+      dockerfile: Dockerfile
+    # Not actually started — agent runs spawn one-shot containers from
+    # this image. `profiles` keeps it out of `compose up` unless
+    # explicitly invoked.
+    profiles: ["build-only"]
+    command: ["true"]
 
 volumes:
   postgres-data:

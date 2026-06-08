@@ -1,0 +1,115 @@
+name: release
+
+# Builds and publishes Docker images on tag push, then drafts a GitHub
+# Release. Trigger by tagging a commit on main:
+#   git tag v0.1.0
+#   git push --tags
+#
+# Images published:
+#   ghcr.io/<owner>/swarm-api:<version> + :latest
+#   ghcr.io/<owner>/swarm-web:<version> + :latest
+#   ghcr.io/<owner>/swarm-sandbox:<version> + :latest
+#
+# For a pre-release (e.g. v0.1.0-rc.1) the :latest tag is NOT moved.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to (re-)build, e.g. v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    name: build + push ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: swarm-api
+            dockerfile: apps/api/Dockerfile
+            context: .
+          - image: swarm-web
+            dockerfile: apps/web/Dockerfile
+            context: .
+          - image: swarm-sandbox
+            dockerfile: docker/sandbox/Dockerfile
+            context: docker/sandbox
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          # Use the input tag for workflow_dispatch, else the git tag.
+          tags: |
+            type=ref,event=tag
+            type=raw,value=${{ inputs.tag }},enable=${{ github.event_name == 'workflow_dispatch' }}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=MIT
+
+      - name: Build + push ${{ matrix.image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+
+  release:
+    name: GitHub Release
+    needs: images
+    runs-on: ubuntu-latest
+    # Only auto-create the Release when the workflow was triggered by a
+    # tag push. workflow_dispatch re-runs are for re-publishing images
+    # without churning the Release.
+    if: github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # Mark pre-release if tag contains a hyphen, e.g. v0.1.0-rc.1.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          body: |
+            Docker images for this release:
+
+            - `ghcr.io/${{ github.repository_owner }}/swarm-api:${{ github.ref_name }}`
+            - `ghcr.io/${{ github.repository_owner }}/swarm-web:${{ github.ref_name }}`
+            - `ghcr.io/${{ github.repository_owner }}/swarm-sandbox:${{ github.ref_name }}`
+
+            See `CHANGELOG.md` for the curated notes for this version, and
+            the auto-generated commit summary below for the raw diff.

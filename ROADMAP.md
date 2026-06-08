@@ -1,318 +1,239 @@
 # ROADMAP
 
-Path from late-stage MVP to a credibly open-source, quality product.
+Path to a credibly open-source, quality community project.
 Companion to `PROJECT_PLAN.md` (which owns the historical phases 0–5).
 
-The plan is now structured around **OSS readiness**: what blocks
-publishing the repo, what makes it look amateur if shipped without,
-and what makes it a real product over the next few months. Old
-follow-ups from the pre-OSS roadmap are folded in where they belong.
+This is a **community OSS project**, not a hosted product. The plan
+below is shaped around what makes the *repo* healthier — release
+artifacts people can pull, polish that lands a first-time visitor,
+self-host hardening, and contributor on-ramps. Hosted-product
+scaffolding (signups, billing, pricing, marketing) is intentionally
+out of scope.
 
 ---
 
 ## Where we are (2026-06-07)
 
-**Verdict:** strong technical core, OSS shell missing.
-
-- 292 backend tests pass; ruff clean; OpenAPI snapshot committed.
+- 290 backend tests pass; ruff clean; frontend typecheck + lint clean.
 - Orchestrator + multi-provider routing + sandbox + smart retry are
   solid.
-- Frontend has **never been typechecked locally** since the A1.3
-  scaffolding push — CI is the only thing protecting it.
-- License is **TBD** in README, so the code is technically
-  all-rights-reserved by default. **Public release is illegal in spirit
-  until this is fixed.**
-- GitHub App not yet registered — Phase B features (real PR-open flow,
-  `@swarm` mentions in production) are latent.
-- Several routes (`/repos/{id}/embed`, `/jobs/from-prompt`,
-  `/api/auth/swarm-token`, `/github/webhook`) have **no rate limits**.
+- Repo is **MIT-licensed** with full community files (SECURITY,
+  CODE_OF_CONDUCT, CONTRIBUTING, CHANGELOG, issue/PR templates,
+  CODEOWNERS, Dependabot, pre-commit) — see PR #2 (`oss-readiness`).
+- GitHub App work (Phase 2) is **explicitly deferred** by the
+  maintainer; greenfield + local-dir flows are the primary surface.
 
 ---
 
-## OSS readiness, in phases
+## Community-OSS phases
 
-Six phases, ordered by what unblocks a credible launch. Phase 0 is the
-hard legal/governance gate; Phase 1 is the quality minimum; Phase 2
-makes the product actually useful end-to-end; Phase 3 polishes; Phase 4
-is production trust; Phase 5 is community / GTM.
+Four phases, ordered by what makes the repo more credible to a
+first-time visitor and easier for self-hosters and contributors.
+Hosted-product items have been dropped or recast.
 
-### Phase 0 — Legal & community gate (must ship before any public push)
+### Phase 0 — Legal & community gate ✅
 
-These are the "you cannot have a public OSS repo without them" items.
-Most are paperwork.
+Completed in PR #2 (`oss-readiness`).
 
-- **P0.1 LICENSE.** MIT at the repo root + `license` field in
-  `pyproject.toml`. Without this the repo is all-rights-reserved.
-- **P0.2 SECURITY.md.** Vulnerability disclosure address + handling
-  policy. The project handles API keys, Fernet-encrypted secrets,
-  GitHub installation tokens, and runs sandboxed code — you *will*
-  get reports.
-- **P0.3 CODE_OF_CONDUCT.md.** Contributor Covenant 2.1 verbatim.
-- **P0.4 CONTRIBUTING.md.** Dev-env setup (link `docs/quickstart.md`),
-  test commands, commit convention (we already use conventional
-  commits), agent-schema review gate, AI-generated PR policy.
-- **P0.5 CHANGELOG.md.** Keep-a-Changelog format. Starts at
-  `[Unreleased]`.
-- **P0.6 `.github/` community plumbing.**
-  - `ISSUE_TEMPLATE/` — bug, feature request, agent submission, config.yml.
-  - `PULL_REQUEST_TEMPLATE.md` — tests added, ROADMAP updated, ruff
-    clean checklist.
-  - `CODEOWNERS` — `* @aidancorrell` for now.
-  - `dependabot.yml` — pip, npm, github-actions, weekly.
-- **P0.7 README rewrite.** Drop the internal-shaped phase status; lead
-  with what the product does, a screenshot slot, why it's different.
-  Move phase status to ROADMAP.
+- **P0.1** MIT license at repo root + SPDX in `pyproject.toml`.
+- **P0.2** `SECURITY.md` — private disclosure via GitHub Security
+  Advisories.
+- **P0.3** `CODE_OF_CONDUCT.md` — Contributor Covenant 2.1.
+- **P0.4** `CONTRIBUTING.md` — dev env, commit conventions, agent
+  schema gate, AI-PR policy.
+- **P0.5** `CHANGELOG.md` — Keep-a-Changelog.
+- **P0.6** `.github/` plumbing — issue templates, PR template,
+  `CODEOWNERS`, Dependabot.
+- **P0.7** README rewritten for strangers — value prop, screenshot
+  slot, badges.
 
-### Phase 1 — Quality minimum before announcing
+### Phase 1 — v0.1.0 release gate
 
-The "this isn't a toy" layer. Each item is small; together they
-materially raise perceived quality.
+The "tag a release and have people actually use it" layer. P1.10 is
+the single highest-impact item: people want `docker pull` and a
+GitHub Release, not "clone main and pray."
 
-- **P1.1 Pre-commit config.** Ruff lint + format, check-merge-conflict,
-  check-yaml, end-of-file-fixer, trailing-whitespace.
-- **P1.2 Fail-loud on stub OAuth creds.** `apps/web/auth.ts` should
-  throw at module load when `AUTH_SECRET` is set but
-  `GITHUB_OAUTH_CLIENT_ID`/`_SECRET` are still the
-  `stub-…-replace-me` defaults. Today they silently render
-  "Invalid client" on the callback.
-- **P1.3 Fail-loud on `AUTH_SECRET` mismatch.** Backend should refuse
-  to start in multi-tenant mode if `AUTH_SECRET` looks like the
-  dev placeholder.
-- **P1.4 Frontend typecheck baseline.** ✅ *Closed 2026-06-07.* Installed
-  pnpm 9.12.3 via `npm i -g pnpm@9.12.3` (project pins this version
-  in `packageManager`); `pnpm install`, `pnpm --filter @swarm/web
-  typecheck`, and `pnpm --filter @swarm/web lint` all run clean. No
-  drift between the stubbed types and the real next-auth v5
-  signatures. (Closed A1.3-followup-7.)
-- **P1.5 Rate-limit the public-facing routes** before any signups can
-  open. Per-IP for `/api/auth/swarm-token`, per-installation for
-  `/github/webhook`, per-workspace for `/jobs/from-prompt`.
-  **(Closes A1.3-followup-3, B4-spawn-followup-3.)**
-- **P1.6 Background-task the `/repos/{id}/embed` endpoint** so a
-  thousand-chunk repo can't block the request loop for minutes.
-- **P1.7 Frontend route-gating middleware.** `apps/web/middleware.ts`
-  redirects unauthenticated users to `/sign-in` when `AUTH_SECRET`
-  is set instead of letting the app render and silently 401 every
-  API call. **(Closes A1.3-followup-8.)**
-- **P1.8 mypy / pyright baseline** on the API and core packages.
-  Even `strict_optional = true` only is a step up.
-- **P1.9 Coverage report.** `pytest --cov` + Codecov badge.
-- **P1.10 Release workflow.** Tag → build + push Docker images to
-  GHCR (`ghcr.io/aidancorrell/swarm-api:0.1.0`,
-  `ghcr.io/aidancorrell/swarm-web:0.1.0`) → GitHub Release with
-  changelog body.
+- **P1.1** ✅ Pre-commit config (ruff, file hygiene, detect-private-key).
+  Closed in PR #2.
+- **P1.2** ✅ Fail-loud on stub OAuth creds in `apps/web/auth.ts`.
+  Closed in PR #2; smoke-tested with `next build`.
+- **P1.3** Fail-loud on `AUTH_SECRET` placeholder in the backend.
+  Same pattern as P1.2 — refuse to start in multi-tenant mode if the
+  secret looks like the dev placeholder.
+- **P1.4** ✅ Frontend typecheck baseline. Closed in PR #2; no drift.
+- **P1.5** Rate-limit public-facing routes — `/jobs/from-prompt`,
+  `/github/webhook`, `/api/auth/swarm-token`. Recast as
+  "defense-in-depth for self-hosters who expose the API publicly"
+  rather than "before signups."
+- **P1.6** Background-task the synchronous `/repos/{id}/embed`
+  endpoint so a thousand-chunk repo can't block the request loop for
+  minutes. Real bug for any self-hoster running ingest.
+- **P1.7** ~~Frontend route-gating middleware~~ → **Dropped.** Only
+  mattered for multi-tenant signups; solo self-host doesn't need it.
+- **P1.8** mypy / pyright baseline on the API and core packages.
+  Strict-typed Python signals "serious project" to contributors.
+- **P1.9** Coverage report via `pytest --cov` + Codecov badge in the
+  README header. Proof that 290 tests is real.
+- **P1.10** **Release workflow.** On tag push: build + push
+  `ghcr.io/aidancorrell/swarm-api:<tag>` and `swarm-web:<tag>`
+  Docker images, create a GitHub Release with the CHANGELOG body.
+  *The single highest-impact item for community OSS.*
 
-### Phase 2 — Real product, not demo
+### Phase 2 — GitHub App ⏸ Deferred
 
-The big roadmap items that make the README's promises true.
+Greenfield + local-dir flows don't need any of this. Items kept in the
+ROADMAP for the day the maintainer (or a contributor) revisits.
 
-- **P2.1 Register the GitHub App** (B1-followup-1). Permissions,
-  webhook URL, copy App ID + PEM into env.
-- **P2.2 Installation-token PR flow** (B3-followup). Replace the
-  global `GITHUB_TOKEN` PAT path with per-workspace installation
-  tokens, accept `target_branch` and `draft` parameters, post a
-  follow-up review comment when the job finishes.
-- **P2.3 `@swarm` mention → task retry, not fresh job**
-  (B4-spawn-followup-1). Look up the related JobRun by branch /
-  head_sha and call `Orchestrator.retry_task` instead of re-running
-  the whole pipeline.
-- **P2.4 "🤖 acknowledged" comment** on `@swarm` mention before the
-  pipeline starts (B4-spawn-followup-4).
-- **P2.5 Spec/Plan/Execution tabs on `/app/jobs/[id]`**
-  (B4-spawn-followup-2, D6-followup #2). Backend endpoints
-  (`/jobs/<id>/spec`, `/jobs/<id>/plan`) already exist; UI lift only.
-- **P2.6 Check runs wired into the orchestrator** (B5-followup).
-  `create_check_run` on job start, `update_check_run` on transitions,
-  conclusion on terminal.
+- **P2.1** Register the GitHub App.
+- **P2.2** Installation-token PR flow (replace the legacy PAT path).
+- **P2.3** `@swarm` mention → task retry, not fresh job spawn.
+- **P2.4** "🤖 acknowledged" comment on `@swarm` mention.
+- **P2.5** Spec/Plan/Execution tabs on `/app/jobs/[id]`.
+- **P2.6** Check Runs wired into the orchestrator.
 
 ### Phase 3 — UX polish for a credible v1
 
-- **P3.1 Toast + Skeleton primitive migration** (D3-followup). Five
-  call sites: PromptForm, SpecEditor/PlanView, JobView, SettingsPanel,
-  RegistryBrowser.
-- **P3.2 Drop legacy SettingsPanel dropdown** (D5-followup) once
-  `/app/settings` covers everything.
-- **P3.3 Mobile + WCAG AA pass on Studio theme** (D4-followup).
-  Base font, focus rings, color-contrast across all 8 themes.
-- **P3.4 Hero screenshot + real logo + `/docs` route in Next**
-  (D2-followup). Replace placeholder `★ swarm` wordmark.
-- **P3.5 Sweep absolute-pixel font sizes** in older components
-  (D4-followup #1).
-- **P3.6 Replay / continue-from-here CTA** on job artifact page
-  (D6-followup #3).
+What a first-time visitor sees when they actually launch the app.
+Some items need visual eyes; called out where relevant.
 
-### Phase 4 — Production trust
+- **P3.1** Toast + Skeleton primitive migration at five call sites
+  (PromptForm, SpecEditor/PlanView, JobView, SettingsPanel,
+  RegistryBrowser). Mechanical, visible quality win on every page.
+- **P3.2** Drop legacy `SettingsPanel` dropdown — `/app/settings`
+  covers everything now.
+- **P3.3** Mobile + WCAG AA pass on Studio theme. (Needs visual eyes.)
+- **P3.4** Hero screenshot + real logo + `/docs` route in Next.
+  *Biggest first-impression lever.* Without it the README looks
+  unfinished.
+- **P3.5** Sweep absolute-pixel font sizes in older components.
+- **P3.6** Replay / continue-from-here CTA on the job artifact page.
 
-- **P4.1 Backups + idempotent PR open** (E3). `pg_dump` cron with
-  retention; PR-open dedup so retries don't double-post.
-- **P4.2 Image digest pinning** in compose (E1-followup #1) — replace
-  `pgvector/pgvector:pg16` etc. with `@sha256:…` references.
-- **P4.3 Resource limits in compose** (E1-followup #3). `cpus`,
-  `mem_limit` so a runaway agent loop can't take down the host.
-- **P4.4 Sandbox in compose** (E1-followup #2). Either a service
-  entry or a build target so deployers don't have to remember
-  `make sandbox`.
-- **P4.5 Helm chart / Render / Fly templates** (E2). Single biggest
-  community-growth lever for infra OSS.
-- **P4.6 Sentry actually configured.** Already an opt-in extra;
-  document the DSN flow so self-hosters don't run blind.
+### Phase 4 — Self-hoster production trust
 
-### Phase 5 — Go-to-market
+Make the Docker-compose deploy story credible without becoming a
+hosting business. Helm chart for the k8s self-hoster crowd.
 
-- **P5.1 Docs site** (F3). Astro/Starlight or Mintlify; until then
-  the `/docs` route in Next from P3.4 carries the load.
-- **P5.2 Public read-only demo** (F4). Sandboxed demo against one
-  curated repo.
-- **P5.3 Populate community registry** (F5) —
-  `aidancorrell/swarm-agent-registry/index.json`.
-- **P5.4 Pricing model + Stripe billing** (F1, F2). Usage-based on
-  agent minutes / token spend, plus a free self-host tier.
-- **P5.5 VS Code extension** (P4.E from original plan). Lowest
-  priority.
+- **P4.1** ~~Backups (`pg_dump` cron)~~ → **Dropped.** Self-hosters
+  own their backup story.
+- **P4.2** Image digest pinning in compose — pairs with P1.10.
+- **P4.3** Resource limits in compose (`cpus`, `mem_limit`) — defense
+  against runaway agent loops.
+- **P4.4** Sandbox in compose — service entry or build target so
+  deployers don't have to remember `make sandbox`.
+- **P4.5** Helm chart for k8s self-hosters. (Render/Fly templates
+  dropped — those were hosted-product-shaped.)
+- **P4.6** Verify Sentry self-host docs cover the `SENTRY_DSN` flow.
+  Already an opt-in extra; no project-managed dashboard.
+
+### Phase 5 — ~~Go-to-market~~ Dropped
+
+This is a community OSS project. No pricing, no billing, no docs site
+behind a marketing funnel, no public demo SaaS, no VS Code extension
+as a customer-acquisition channel. If those make sense someday a
+contributor can revisit; not roadmap material today.
+
+---
+
+## Community-OSS additions (not in original roadmap)
+
+Items that specifically make a community OSS project healthier. These
+are higher-impact than another polish pass on the UI.
+
+- **C1. Example agent gallery** in `packages/agents/community/`. Even
+  2–3 real examples (`rust-coder`, `prisma-reviewer`, `python-test-writer`)
+  makes the registry concept tangible. Today `index.json` is a
+  placeholder pointing at nothing.
+- **C2. Contributor walkthroughs** in `docs/`:
+  - "Adding a new LLM provider" — what goes in `packages/core/src/swarm_core/providers/`.
+  - "Writing a custom agent" — the YAML schema, picking a model,
+    prompts, when the orchestrator dispatches it.
+  - "Adding a tool" — how the tool registry works, sandbox
+    interaction.
+- **C3. `good first issue` triage pass.** Label 5–10 issues that
+  match. Single biggest lever for first-time contributors.
+- **C4. Bring `/docs` (P3.4) up first** as the contributor doc home,
+  rather than a Mintlify-style marketing docs site. Markdown rendered
+  in Next.
+
+---
+
+## Cut lines and order of attack
+
+**Minimum viable cut for "v0.1.0 release" (~1 PR after the OSS-readiness one):**
+P1.10 release workflow + P1.3 backend fail-loud + P1.6 embed
+background task. Tag `v0.1.0` and people can `docker pull`.
+
+**Then:** P3.4 hero screenshot (you, once you can see the UI) + P1.9
+coverage + C1 example agents. That's the "looks like a real project"
+gate.
+
+**Then:** the rest of Phase 1, Phase 3, Phase 4 as time allows.
+Phase 2 stays parked.
+
+**Biggest risk:** none, really. Without hosted multi-tenant pressure,
+nothing is on a clock.
+
+**Biggest unlock:** P1.10. Without tagged Docker images people don't
+deploy what you ship, and the "self-host" framing falls apart.
 
 ---
 
 ## Things only you can do (UI / external / decisions)
 
-These are blocked on either a UI step (GitHub.com, your laptop) or a
-decision Claude shouldn't make unilaterally. **Each lists the exact
-action + where.**
-
-### Block 1 — Repo + license (do these before Phase 0 PR merges)
+### Right after PR #2 merges — GitHub.com clicks
 
 | What | Where | How |
 |---|---|---|
-| **Decide license** | Project-wide | **MIT** is in place (`LICENSE` + `pyproject.toml`). If you ever want Apache 2.0 or AGPL instead, edit both. |
-| **Repo rename** | github.com/aidancorrell/swarm-management → `…/swarm` (or your final name) | GitHub: repo Settings → top of page → "Rename". Update README clone command + `registry_url` default in `apps/api/src/swarm_api/config.py`. |
-| **Squat the PyPI / npm names** | pypi.org, npmjs.com | Reserve `swarm-orchestrator` (or whichever name you pick) so a Phase 1.10 release workflow can publish to it later. |
+| **Enable Discussions** | Repo Settings → Features → "Discussions" | The issue templates and CONTRIBUTING.md point users there. |
+| **Protect `main`** | Settings → Branches → "Add rule" | Require PR review, require CI status checks (`python` and `web`). |
+| **Add repo topics** | Repo home → ⚙ next to "About" | `ai-agents`, `agentic`, `llm`, `code-generation`, `self-hosted`, `fastapi`, `nextjs`. |
+| **Decide repo rename** | Settings → top of page → "Rename" | `swarm-management` → `swarm` if you want it; update README clone URL + `registry_url` default in `apps/api/src/swarm_api/config.py` after. |
 
-### Block 2 — Local dev environment (Phase 1 blocker)
-
-| What | Where | How |
-|---|---|---|
-| ~~Fix corepack/pnpm so `pnpm install` works~~ | ~~Your laptop~~ | ✅ Closed 2026-06-07. `npm i -g pnpm@9.12.3` did the trick (matches the `packageManager` pin in `package.json`); typecheck + lint clean. |
-
-### Block 3 — GitHub App + OAuth App (Phase 2 blocker)
-
-These need GitHub.com UI clicks. Already documented in
-`docs/github-app-setup.md`; restated here so you don't have to grep.
+### To unlock P1.10 (release workflow)
 
 | What | Where | How |
 |---|---|---|
-| **Register the OAuth App** (Auth.js sign-in) | https://github.com/settings/applications/new | Callback: `https://<prod-host>/api/auth/callback/github` AND `http://localhost:3000/api/auth/callback/github` for local dev. Copy Client ID + Secret into `GITHUB_OAUTH_CLIENT_ID` / `_SECRET`. |
-| **Register the GitHub App** (PR opening + `@swarm` mentions) | https://github.com/settings/apps/new | Setup URL: `$PUBLIC_ORIGIN/github/install/callback`. Webhook URL: `$PUBLIC_ORIGIN/github/webhook` (ngrok locally). Permissions: `contents:write`, `pull_requests:write`, `issues:read`, `checks:write`. Subscribe to: `issue_comment`, `pull_request`, `pull_request_review_comment`, `installation`, `installation_repositories`. Copy App ID + `.pem` private key into `GITHUB_APP_ID` + `GITHUB_APP_PRIVATE_KEY`; set `GITHUB_APP_NAME` to the URL slug. |
-| **Generate `AUTH_SECRET`** | Local shell | `openssl rand -base64 48`. Same value must be set in both the Next.js process env and the FastAPI process env. |
-| **Generate `SECRETS_MASTER_KEY`** | Local shell | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Until set, `/secrets` writes return 503. |
-| **Set `PUBLIC_ORIGIN`** | Prod env | e.g. `https://swarm.example.com`. Use the ngrok URL locally. |
+| **Enable GHCR for the repo** | Nothing to do, actually | GHCR images at `ghcr.io/<owner>/<image>` work out of the box for public repos; the workflow uses `GITHUB_TOKEN`. |
+| **Tag a release** | Local | `git tag v0.1.0 && git push --tags`. The release workflow takes it from there. |
 
-### Block 4 — Phase 3 polish that needs visual eyes
-
-These are the items I can't reliably verify in remote-control mode.
-Each links to the relevant Phase 3 entry above.
-
-| What | Where | Why you |
-|---|---|---|
-| **Hero screenshot for landing / README** | Capture from `/app/jobs/<id>` mid-run on Studio theme | Single biggest first-impression lever. Drop the file in `docs/assets/hero.png` and reference from README. |
-| **Replace placeholder `★ swarm` wordmark with a real logo** | `apps/web/app/page.tsx` + favicon | Even a wordmark in a single weight is fine for v1. |
-| **Verify Toast/Skeleton migration didn't regress any page** | Browser, after P3.1 lands | Walk PromptForm → SpecEditor → PlanView → JobView → SettingsPanel → RegistryBrowser. |
-| **WCAG AA contrast spot check on all 8 themes** | Browser devtools or axe extension | Tokyo and Terminal are the at-risk ones per existing notes. |
-
-### Block 5 — GitHub repo settings (do once)
+### To unlock P1.9 (coverage badge)
 
 | What | Where | How |
 |---|---|---|
-| **Enable Discussions** | Repo Settings → Features → "Discussions" | The CONTRIBUTING.md and issue-template config point users there for questions. |
-| **Protect `main`** | Settings → Branches → "Add rule" | Require PR review, require CI status checks (the `python` and `web` jobs from `.github/workflows/ci.yml`). |
-| **Add repo "About" topics** | Repo home → ⚙ next to "About" | Topics: `ai-agents`, `agentic`, `llm`, `code-generation`, `self-hosted`, `fastapi`, `nextjs`. Crucial for discovery. |
-| **Add SPDX badge / topics** | README | Once LICENSE lands, add `![License](https://img.shields.io/github/license/aidancorrell/swarm)` to the README header. |
-| **Decide community channel** | Discord / Slack / GitHub Discussions only? | Reflect choice in CONTRIBUTING.md (currently points at Discussions only). |
+| **Enable Codecov on the repo** | https://app.codecov.io/gh/aidancorrell/swarm-management | Sign in with GitHub, "Add new repository," accept defaults. Public repos don't need a token for the upload action. |
+
+### Phase 3 polish that needs visual eyes (deferred to when you can verify locally)
+
+| What | Why you |
+|---|---|
+| Hero screenshot for landing / README | Capture from `/app/jobs/<id>` mid-run on Studio theme; drop in `docs/assets/hero.png`. |
+| Replace placeholder `★ swarm` wordmark with a real logo | Even a wordmark in a single weight is fine for v1. |
+| Verify Toast/Skeleton migration didn't regress any page | Walk the five call sites in P3.1 after they land. |
+| WCAG AA contrast spot check on all 8 themes | Tokyo and Terminal are the at-risk ones. |
 
 ---
 
-## Cut lines and risks
+## Historical: closed-out follow-ups
 
-- **Minimum viable cut for "publishable" (~1 week solo):** Phase 0 +
-  pre-commit + fail-loud + middleware. Everything else can land in
-  follow-up PRs once the repo is public.
-- **Minimum viable cut for "useful" (~3–4 weeks):** the above + Phase 2.
-- **Biggest risk:** GitHub App approval is fiddlier than it looks.
-  Start P2.1 in parallel with Phase 1 so the App registration is
-  ready when the code is.
-- **Biggest unlock:** P2.3 — `@swarm` mention dispatches a task retry
-  on an existing job instead of a brand-new pipeline. That's the
-  moment this becomes a product.
+The old `A1.3-followup-N`, `B*-followup-N`, etc. ids stay valid for
+grepping commit messages. Mapping for active ones:
 
----
-
-## Historical: closed-out follow-ups from the pre-OSS roadmap
-
-The "Follow-ups left by stubs" section from the previous ROADMAP is
-preserved below for reference, but every entry that's still active has
-been mapped into a Phase 0–5 item above. New PRs should reference the
-**P*.X** ids; the old `A1.3-followup-N` ids stay valid for grepping
-historical commit messages.
-
-### A1.3-followup-1 — Register a real GitHub OAuth App
-→ See Block 3 above.
-
-### A1.3-followup-2 — Generate a real `AUTH_SECRET` for production
-→ See Block 3 above.
-
-### A1.3-followup-3 — `/api/auth/swarm-token` rate limiting
-→ Folded into **P1.5**.
-
-### A1.3-followup-4 — User-provisioning on first sign-in
-→ Already landed (see `apps/api/src/swarm_api/routes/provision.py`).
-Closed.
-
-### A1.3-followup-5 — Workspace switcher polish
-→ Folded into Phase 3 (D5 surface).
-
-### A1.3-followup-6 — Drop the WorkspaceSwitcher into the UI — DONE
-→ Already landed. Closed.
-
-### A1.3-followup-7 — Frontend `pnpm install` is broken locally
-→ Folded into **P1.4** + Block 2.
-
-### A1.3-followup-8 — Route gating
-→ Folded into **P1.7**.
-
-### B1-followup-1 — Register the GitHub App
-→ Folded into **P2.1** + Block 3.
-
-### B3-followup — Swap the PR-open flow to installation tokens
-→ Folded into **P2.2**.
-
-### B4-spawn-followups
-1. PR-review-comment dispatch → task retry → **P2.3**.
-2. Persist spec/plan as artifacts → done (endpoints exist); UI lift
-   → **P2.5**.
-3. Per-installation rate limit → **P1.5**.
-4. "🤖 acknowledged" comment → **P2.4**.
-
-### B5-followup — Wire Check Runs into the orchestrator
-→ Folded into **P2.6**.
-
-### C1-followup — Drop the `semantic=true` query param
-→ Deferred (low priority; harmless until enough repos are embedded).
-
-### D2-followup — Landing polish + sign-in routing
-→ Folded into **P3.4**.
-
-### D3-followup — Adopt Toast + Skeleton primitives at call sites
-→ Folded into **P3.1**.
-
-### D4-followup — Sweep absolute-pixel font sizes in components
-→ Folded into **P3.5**.
-
-### D5-followup — Remove the legacy SettingsPanel dropdown
-→ Folded into **P3.2**.
-
-### D6-followup — Job artifact page polish
-→ Folded into **P2.5** (tabs) + **P3.6** (replay CTA).
-
-### E1-followup — Compose hardening polish
-→ Folded into **P4.2** + **P4.3** + **P4.4**.
-
-### Greenfield first-class
-→ Already landed end-to-end. Closed.
+- A1.3-followup-3 (rate limit `/api/auth/swarm-token`) → **P1.5**
+- A1.3-followup-7 (frontend pnpm broken) → ✅ Closed in PR #2 (P1.4).
+- A1.3-followup-8 (route gating) → **Dropped** (was P1.7).
+- B1-followup-1 (register GitHub App) → **P2.1** (deferred).
+- B3-followup (installation-token PR flow) → **P2.2** (deferred).
+- B4-spawn-followup-1 (PR-review-comment → retry) → **P2.3** (deferred).
+- B4-spawn-followup-2 (persist spec/plan) → done; UI lift is **P2.5**.
+- B4-spawn-followup-3 (per-installation rate limit) → **P1.5**.
+- B4-spawn-followup-4 ("🤖 acknowledged" comment) → **P2.4** (deferred).
+- B5-followup (Check Runs) → **P2.6** (deferred).
+- D2-followup (landing polish) → **P3.4**.
+- D3-followup (Toast/Skeleton) → **P3.1**.
+- D4-followup (font sizes) → **P3.5**.
+- D5-followup (drop SettingsPanel) → **P3.2**.
+- D6-followup (job artifact polish) → **P3.6** (replay CTA);
+  Spec/Plan tabs deferred with **P2.5**.
+- E1-followup (compose hardening) → **P4.2** + **P4.3** + **P4.4**.
+- C1-followup (drop `semantic=true` flag) → low-priority follow-up,
+  not phased.
