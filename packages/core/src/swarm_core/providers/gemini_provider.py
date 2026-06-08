@@ -20,8 +20,8 @@ from .chat import ChatContentBlock, ChatResponse
 
 def _import_genai():
     try:
-        import google.genai as genai  # type: ignore[import]
-        import google.genai.types as genai_types  # type: ignore[import]
+        import google.genai as genai
+        import google.genai.types as genai_types
         return genai, genai_types
     except ImportError as e:
         raise ImportError(
@@ -54,8 +54,8 @@ class GeminiProvider:
             # Gemini uses system_instruction separately.
             pass
         for m in messages:
-            role = m["role"] if isinstance(m, dict) else getattr(m, "role", "user")  # type: ignore[call-overload]
-            content = m["content"] if isinstance(m, dict) else getattr(m, "content", "")  # type: ignore[call-overload]
+            role = m["role"] if isinstance(m, dict) else getattr(m, "role", "user")
+            content = m["content"] if isinstance(m, dict) else getattr(m, "content", "")
             gemini_role = "model" if role == "assistant" else "user"
             contents.append(genai_types.Content(role=gemini_role, parts=[genai_types.Part(text=str(content))]))
 

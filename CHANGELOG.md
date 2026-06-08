@@ -57,6 +57,8 @@ from `0.1.0` onward.
   arm64) and drafts a GitHub Release with auto-generated notes.
 
 ### Phase 4 progress
+- **P4.2** — Postgres + Redis images digest-pinned in
+  `docker-compose.yml` (pinned 2026-06-07).
 - **P4.3** — Per-service `cpus` + `memory` limits on `api` and `web`
   in `docker-compose.yml`. Overridable via env
   (`API_CPU_LIMIT`/`API_MEMORY_LIMIT`/etc.). Defaults are conservative.
@@ -64,6 +66,30 @@ from `0.1.0` onward.
   `profiles: ["build-only"]`). Deployers no longer have to remember
   `make sandbox` separately; `compose --profile build-only build
   sandbox` does it.
+- **P4.5** — Minimal Helm chart at `helm/swarm/`. Postgres + Redis
+  in-cluster by default; opt in to managed services via
+  `externalDatabase.url` / `externalRedis.url`. `helm lint` clean.
+- **P4.6** — `docs/observability.md` documents structured logs,
+  `/metrics`, `/health` vs `/ready`, the Sentry opt-in, and what
+  swarm deliberately doesn't ship (no telemetry phone-home, no
+  bundled exception reporter, no hosted dashboard).
+
+### Phase 1 progress (this batch)
+- **P1.5** — In-process token-bucket rate limiter
+  (`apps/api/src/swarm_api/rate_limit.py`). Wired into
+  `/jobs/from-prompt` and `/github/webhook`. 5 new tests.
+- **P1.8** — Permissive mypy baseline. Advisory in CI
+  (`continue-on-error`). 5 stale `# type: ignore` comments removed
+  along the way.
+
+### Community-OSS additions
+- **C1** — Three real example agents in
+  `packages/agents/community/`: `rust-coder`,
+  `python-test-writer`, `docs-writer`. Each ships YAML + system
+  prompt + validates with `swarm-agent validate`. Plus a README.
+- **C2** — Three contributor walkthroughs in `docs/`: writing an
+  agent, adding a provider, adding a tool. Linked from
+  `CONTRIBUTING.md` and the README.
 
 ### ROADMAP
 - Rewritten to drop **Phase 5 (GTM)** entirely. Recast as a

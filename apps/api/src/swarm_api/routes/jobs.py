@@ -48,6 +48,7 @@ from ..db import GitHubInstallationRecord
 from ..deps import get_provider_registry
 from ..logging import get_logger
 from ..observability import counters as _observability_counters
+from ..rate_limit import JOBS_FROM_PROMPT_LIMITER, make_ip_rate_limit_dep
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 log = get_logger(__name__)
@@ -495,7 +496,11 @@ async def retry_task(
     return {"job_id": job_id, "task_id": task_id}
 
 
-@router.post("/from-prompt", status_code=202)
+@router.post(
+    "/from-prompt",
+    status_code=202,
+    dependencies=[Depends(make_ip_rate_limit_dep(JOBS_FROM_PROMPT_LIMITER))],
+)
 async def from_prompt(
     req: FromPromptRequest,
     background_tasks: BackgroundTasks,

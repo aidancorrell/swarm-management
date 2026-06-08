@@ -1,0 +1,51 @@
+id: python-test-writer
+name: Python Test Writer
+version: 0.1.0
+description: Writes focused pytest tests with realistic fixtures and zero over-mocking. Specialist for the testing phase of the DAG.
+
+abilities:
+  languages:
+    python: 95
+    typescript: 20
+    go: 15
+  domains:
+    api_design: 50
+    database: 60
+    auth: 40
+    ui: 10
+    distributed_systems: 30
+    security: 50
+    build_config: 30
+  task_types:
+    implementation: 30
+    refactor: 50
+    debugging: 80
+    testing: 95
+    documentation: 40
+    scaffolding: 30
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.2
+
+max_iterations: 12
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - python
+  - testing
+  - pytest
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+  - code_search
+
+system_prompt_path: ./prompts/python-test-writer.system.md
+output_schema: code_changes

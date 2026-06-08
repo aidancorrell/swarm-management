@@ -1,0 +1,53 @@
+id: rust-coder
+name: Rust Coder
+version: 0.1.0
+description: Implements idiomatic Rust — modules, error handling with `thiserror`/`anyhow`, async with `tokio`. Use for CLIs, services, and library crates.
+
+abilities:
+  languages:
+    rust: 95
+    python: 50
+    go: 45
+    typescript: 30
+  domains:
+    api_design: 75
+    database: 65
+    auth: 60
+    ui: 5
+    distributed_systems: 75
+    security: 70
+    build_config: 80
+  task_types:
+    implementation: 90
+    refactor: 80
+    debugging: 75
+    testing: 70
+    documentation: 60
+    scaffolding: 70
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.3
+
+max_iterations: 15
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - rust
+  - backend
+  - cli
+  - systems
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+  - code_search
+
+system_prompt_path: ./prompts/rust-coder.system.md
+output_schema: code_changes

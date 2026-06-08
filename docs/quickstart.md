@@ -149,6 +149,9 @@ auto-provisioned on first sign-in.
 - **Lock down where greenfield can write** (multi-tenant): set
   `SWARM_TARGET_DIR_ROOTS=/path/a:/path/b` to restrict the writeable
   surface.
+- **Hook up Sentry + Prometheus**: see
+  [`docs/observability.md`](./observability.md). Both are opt-in;
+  swarm doesn't phone home or ship a hosted dashboard.
 
 ## Troubleshooting
 

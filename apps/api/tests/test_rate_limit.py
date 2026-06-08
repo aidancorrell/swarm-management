@@ -1,0 +1,104 @@
+"""P1.5 — verify the in-process token-bucket rate limiter.
+
+Exercises the limiter directly (unit-style) and one route integration
+to confirm a 429 actually fires.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+from swarm_api.rate_limit import (
+    JOBS_FROM_PROMPT_LIMITER,
+    WEBHOOK_LIMITER,
+    RateLimiter,
+)
+
+
+async def test_limiter_allows_burst_then_throttles() -> None:
+    limiter = RateLimiter.per_minute(
+        "test", requests_per_minute=60, burst=3
+    )
+    # First three consume freely.
+    assert await limiter.try_consume("alice") == 0.0
+    assert await limiter.try_consume("alice") == 0.0
+    assert await limiter.try_consume("alice") == 0.0
+    # Fourth is throttled — refill rate is 1/sec so wait is around 1s.
+    wait = await limiter.try_consume("alice")
+    assert wait > 0
+    assert wait < 2.0
+
+
+async def test_limiter_isolates_keys() -> None:
+    limiter = RateLimiter.per_minute(
+        "test", requests_per_minute=60, burst=1
+    )
+    assert await limiter.try_consume("alice") == 0.0
+    # alice is throttled now, but bob has his own bucket.
+    assert (await limiter.try_consume("alice")) > 0
+    assert await limiter.try_consume("bob") == 0.0
+
+
+async def test_limiter_reset_clears_state() -> None:
+    limiter = RateLimiter.per_minute(
+        "test", requests_per_minute=60, burst=1
+    )
+    await limiter.try_consume("alice")
+    assert (await limiter.try_consume("alice")) > 0
+    limiter.reset()
+    assert await limiter.try_consume("alice") == 0.0
+
+
+async def test_disabled_env_short_circuits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SWARM_RATE_LIMIT_DISABLED", "1")
+    limiter = RateLimiter.per_minute(
+        "test", requests_per_minute=60, burst=1
+    )
+    # Should never throttle even past burst.
+    for _ in range(5):
+        assert await limiter.try_consume("alice") == 0.0
+
+
+def test_from_prompt_returns_429_after_burst(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End-to-end: hit /jobs/from-prompt enough times to exhaust the
+    burst, expect a 429 with Retry-After.
+
+    We mock the auto-pipeline to a no-op so the background task doesn't
+    try to actually run a real architect/planner/orchestrator chain.
+    The rate-limit gate runs BEFORE the handler, so the mock is only
+    needed to keep the would-pass requests cheap.
+    """
+    from swarm_api import auto_pipeline as _auto_pipeline
+
+    async def _noop_pipeline(**kwargs):
+        return None
+
+    monkeypatch.setattr(_auto_pipeline, "run_full_pipeline", _noop_pipeline)
+
+    # Override the module-level limiter for a small, deterministic test
+    # window. The autouse `_reset_rate_limiters` fixture wipes buckets,
+    # but the burst/rate are class attributes — restore in `finally`.
+    original_burst = JOBS_FROM_PROMPT_LIMITER.burst
+    original_rate = JOBS_FROM_PROMPT_LIMITER.rate_per_second
+    JOBS_FROM_PROMPT_LIMITER.burst = 2
+    JOBS_FROM_PROMPT_LIMITER.rate_per_second = 0.01  # ~0.6/min, no refill mid-test
+    JOBS_FROM_PROMPT_LIMITER.reset()
+    try:
+        # First two should pass (return 202).
+        for _ in range(2):
+            resp = client.post("/jobs/from-prompt", json={"prompt": "x"})
+            assert resp.status_code == 202
+
+        # Third should be throttled.
+        resp = client.post("/jobs/from-prompt", json={"prompt": "x"})
+        assert resp.status_code == 429
+        assert "rate limit" in resp.json()["detail"].lower()
+        assert "retry-after" in {k.lower() for k in resp.headers}
+    finally:
+        JOBS_FROM_PROMPT_LIMITER.burst = original_burst
+        JOBS_FROM_PROMPT_LIMITER.rate_per_second = original_rate
+        WEBHOOK_LIMITER.reset()

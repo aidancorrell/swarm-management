@@ -62,3 +62,31 @@ precision = 1
 
 [tool.coverage.xml]
 output = "coverage.xml"
+
+[tool.mypy]
+# Permissive starting config — we'll ratchet over time. The goal of
+# v0.1 mypy is to catch *new* type bugs in new code, not to flag every
+# missing annotation in the existing codebase. (P1.8.)
+python_version = "3.12"
+files = [
+    "apps/api/src/swarm_api",
+    "packages/core/src/swarm_core",
+    "packages/sdk/src/swarm_sdk",
+    "packages/cli/src/swarm_cli",
+]
+ignore_missing_imports = true
+follow_imports = "silent"
+check_untyped_defs = false
+disallow_untyped_defs = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+# Pydantic + SQLAlchemy emit a lot of "incompatible type" noise on
+# imports; silence the truly noisy ones until we tighten.
+disable_error_code = ["misc"]
+
+[[tool.mypy.overrides]]
+# Tests are a long-running source of mypy noise (fixtures, monkeypatch,
+# response.json() returning Any). Skip them entirely for now.
+module = ["tests.*", "*.tests.*"]
+ignore_errors = true

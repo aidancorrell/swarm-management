@@ -101,6 +101,20 @@ make migrate           # apply Alembic migrations
 See [`compose.override.yml.example`](./compose.override.yml.example)
 for a dev-mode overlay with hot reload.
 
+## Kubernetes
+
+A minimal Helm chart lives at [`helm/swarm/`](./helm/swarm/):
+
+```bash
+helm install swarm ./helm/swarm \
+  --create-namespace --namespace swarm \
+  --set api.secrets.ANTHROPIC_API_KEY=sk-ant-...
+```
+
+In-cluster Postgres + Redis by default; opt in to managed services
+via `externalDatabase.url` / `externalRedis.url`. See
+[`helm/swarm/README.md`](./helm/swarm/README.md).
+
 ## How it works
 
 | Component | What |
@@ -144,9 +158,13 @@ in progress — see [`ROADMAP.md`](./ROADMAP.md) for the phased plan and
 | [`docs/quickstart.md`](./docs/quickstart.md) | Clone to working in 5 minutes |
 | [`docs/architecture.md`](./docs/architecture.md) | How a prompt becomes code |
 | [`docs/cli.md`](./docs/cli.md) | `swarm` CLI reference |
+| [`docs/observability.md`](./docs/observability.md) | Structured logs, `/metrics`, Sentry (opt-in) |
 | [`docs/github-app-setup.md`](./docs/github-app-setup.md) | Register the GitHub App for PR + `@swarm` flows |
 | [`ROADMAP.md`](./ROADMAP.md) | What's next, phase-by-phase |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | How to help |
+| [`docs/contributing-write-an-agent.md`](./docs/contributing-write-an-agent.md) | Walkthrough: writing a custom agent |
+| [`docs/contributing-add-a-provider.md`](./docs/contributing-add-a-provider.md) | Walkthrough: adding a new LLM provider |
+| [`docs/contributing-add-a-tool.md`](./docs/contributing-add-a-tool.md) | Walkthrough: adding a new tool |
 | [`SECURITY.md`](./SECURITY.md) | Reporting vulnerabilities |
 | [`CHANGELOG.md`](./CHANGELOG.md) | Notable changes |
 

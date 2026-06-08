@@ -1,0 +1,52 @@
+id: docs-writer
+name: Docs Writer
+version: 0.1.0
+description: Writes README sections, CHANGELOG entries, and prose docs. Tailored for terse, technical, first-person-plural docs that respect the reader's time.
+
+abilities:
+  languages:
+    python: 40
+    typescript: 40
+    rust: 30
+    go: 30
+  domains:
+    api_design: 60
+    database: 40
+    auth: 30
+    ui: 30
+    distributed_systems: 40
+    security: 30
+    build_config: 40
+  task_types:
+    implementation: 10
+    refactor: 30
+    debugging: 20
+    testing: 10
+    documentation: 95
+    scaffolding: 30
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.4
+
+max_iterations: 8
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - docs
+  - markdown
+  - changelog
+  - readme
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - code_search
+
+system_prompt_path: ./prompts/docs-writer.system.md
+output_schema: code_changes

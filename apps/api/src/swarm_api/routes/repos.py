@@ -255,7 +255,7 @@ async def _embed_pending_chunks(repo_id: str, api_key: str) -> int:
     from .. import embeddings as _embeddings
     from ..db import CodeChunkRecord
 
-    async with _repo_store._session_factory() as session:  # type: ignore[misc]
+    async with _repo_store._session_factory() as session:
         result = await session.execute(
             select(CodeChunkRecord)
             .where(CodeChunkRecord.repo_id == repo_id)
@@ -323,7 +323,7 @@ async def embed_repo_chunks(
 
     # Count pending chunks so the response carries useful info without
     # loading every row into memory.
-    async with _repo_store._session_factory() as session:  # type: ignore[misc]
+    async with _repo_store._session_factory() as session:
         pending = await session.scalar(
             select(func.count())
             .select_from(CodeChunkRecord)

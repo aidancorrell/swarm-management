@@ -1,0 +1,18 @@
+apiVersion: v2
+name: swarm
+description: Open-source, self-hosted platform that orchestrates specialised AI agents to build software from a prompt.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/aidancorrell/swarm-management
+sources:
+  - https://github.com/aidancorrell/swarm-management
+maintainers:
+  - name: aidancorrell
+    url: https://github.com/aidancorrell
+keywords:
+  - ai
+  - agents
+  - llm
+  - code-generation
+  - self-hosted

@@ -1,0 +1,163 @@
+# Default values for swarm.
+# Each section maps to one component of the stack. Override what you need.
+
+# ---------- Image registry + tags ----------
+# Defaults pull from the GHCR images the release workflow publishes
+# (P1.10). Override per-component or globally below.
+
+image:
+  registry: ghcr.io/aidancorrell
+  pullPolicy: IfNotPresent
+  # Default tag for all swarm-* images. Override per-component below
+  # if you need a mixed deploy.
+  tag: "0.1.0"
+
+imagePullSecrets: []
+# - name: regcred
+
+# ---------- API ----------
+
+api:
+  enabled: true
+  image:
+    repository: swarm-api
+    # tag: overrides image.tag
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 8000
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+  env:
+    LOG_LEVEL: INFO
+    LOG_JSON: "true"
+    SANDBOX_MODE: direct
+    JOBS_TTL_HOURS: "168"
+  # `secrets` lands in a Kubernetes Secret of the same name. Reference
+  # an externally-managed Secret via `existingSecret` instead.
+  secrets:
+    ANTHROPIC_API_KEY: ""
+    OPENAI_API_KEY: ""
+    GOOGLE_API_KEY: ""
+    AUTH_SECRET: ""
+    SECRETS_MASTER_KEY: ""
+    GITHUB_TOKEN: ""
+    GITHUB_APP_ID: ""
+    GITHUB_APP_PRIVATE_KEY: ""
+    GITHUB_APP_WEBHOOK_SECRET: ""
+    GITHUB_APP_NAME: ""
+  existingSecret: ""
+  # Persistent workspace for in-flight jobs. Set storageClass to your
+  # cluster's preferred provisioner.
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+
+# ---------- Web (Next.js) ----------
+
+web:
+  enabled: true
+  image:
+    repository: swarm-web
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 3000
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  env:
+    NEXT_PUBLIC_API_URL: ""  # autopopulated to the in-cluster API service if empty
+  secrets:
+    AUTH_SECRET: ""
+    GITHUB_OAUTH_CLIENT_ID: ""
+    GITHUB_OAUTH_CLIENT_SECRET: ""
+
+# ---------- Postgres ----------
+# Single-replica statefulset. Suitable for self-host. Production
+# multi-tenant deployments should point at a managed Postgres
+# (RDS / Cloud SQL / Crunchy) and set `postgres.enabled: false`.
+
+postgres:
+  enabled: true
+  image:
+    repository: pgvector/pgvector
+    tag: pg16
+  # Digest-pin in your override values for a real deployment. Default
+  # tag is provided for convenience.
+  service:
+    port: 5432
+  auth:
+    user: swarm
+    password: swarm  # OVERRIDE for any non-local deployment
+    database: swarm
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# When postgres.enabled is false, point at your managed Postgres here.
+externalDatabase:
+  url: ""  # e.g. postgresql+psycopg://user:pass@host:5432/dbname
+
+# ---------- Redis ----------
+
+redis:
+  enabled: true
+  image:
+    repository: redis
+    tag: 7.4-alpine
+  service:
+    port: 6379
+  persistence:
+    enabled: false  # ephemeral by default — the workload doesn't depend on Redis durability
+    size: 1Gi
+    storageClass: ""
+
+externalRedis:
+  url: ""  # e.g. redis://your-redis:6379/0
+
+# ---------- Ingress (optional) ----------
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: swarm.local
+      paths:
+        - path: /
+          pathType: Prefix
+          serviceName: ""  # auto: web service
+  tls: []
+
+# ---------- Common ----------
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}

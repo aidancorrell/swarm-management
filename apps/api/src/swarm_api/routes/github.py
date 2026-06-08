@@ -38,6 +38,7 @@ from ..config import get_settings
 from ..db import GitHubInstallationRecord
 from ..deps import get_provider_registry
 from ..logging import get_logger
+from ..rate_limit import WEBHOOK_LIMITER, make_ip_rate_limit_dep
 
 router = APIRouter(prefix="/github", tags=["github"])
 log = get_logger(__name__)
@@ -402,7 +403,11 @@ async def _handle_installation_event(
         await session.commit()
 
 
-@router.post("/webhook", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/webhook",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(make_ip_rate_limit_dep(WEBHOOK_LIMITER))],
+)
 async def webhook(
     request: Request,
     x_hub_signature_256: str | None = Header(default=None),

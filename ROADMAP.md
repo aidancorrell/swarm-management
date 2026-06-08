@@ -61,17 +61,22 @@ GitHub Release, not "clone main and pray."
   Same pattern as P1.2 — refuse to start in multi-tenant mode if the
   secret looks like the dev placeholder.
 - **P1.4** ✅ Frontend typecheck baseline. Closed in PR #2; no drift.
-- **P1.5** Rate-limit public-facing routes — `/jobs/from-prompt`,
-  `/github/webhook`, `/api/auth/swarm-token`. Recast as
-  "defense-in-depth for self-hosters who expose the API publicly"
-  rather than "before signups."
+- **P1.5** ✅ In-process token-bucket rate limiter at
+  `apps/api/src/swarm_api/rate_limit.py`. Wired into
+  `/jobs/from-prompt` (10/min per IP, burst 5) and `/github/webhook`
+  (60/min per IP, burst 20). `/api/auth/swarm-token` is the
+  frontend's responsibility. Set `SWARM_RATE_LIMIT_DISABLED=1` to
+  bypass. 5 new tests.
 - **P1.6** Background-task the synchronous `/repos/{id}/embed`
   endpoint so a thousand-chunk repo can't block the request loop for
   minutes. Real bug for any self-hoster running ingest.
 - **P1.7** ~~Frontend route-gating middleware~~ → **Dropped.** Only
   mattered for multi-tenant signups; solo self-host doesn't need it.
-- **P1.8** mypy / pyright baseline on the API and core packages.
-  Strict-typed Python signals "serious project" to contributors.
+- **P1.8** ✅ mypy baseline. Permissive starter config in
+  `[tool.mypy]` (ignore_missing_imports, no required annotations);
+  CI runs `uv run mypy` with `continue-on-error` so types are
+  advisory until the existing 11 surface errors are cleaned up
+  incrementally. 5 stale `# type: ignore` comments removed.
 - **P1.9** ✅ `pytest-cov` configured for local runs. (Skipped the
   Codecov / hosted-badge route — passing CI is the quality signal,
   not a third-party dashboard.)
@@ -116,15 +121,23 @@ hosting business. Helm chart for the k8s self-hoster crowd.
 
 - **P4.1** ~~Backups (`pg_dump` cron)~~ → **Dropped.** Self-hosters
   own their backup story.
-- **P4.2** Image digest pinning in compose — pairs with P1.10.
+- **P4.2** ✅ Postgres + Redis images digest-pinned in
+  `docker-compose.yml` (pinned 2026-06-07). Refresh procedure
+  documented in the file header.
 - **P4.3** Resource limits in compose (`cpus`, `mem_limit`) — defense
   against runaway agent loops.
 - **P4.4** Sandbox in compose — service entry or build target so
   deployers don't have to remember `make sandbox`.
-- **P4.5** Helm chart for k8s self-hosters. (Render/Fly templates
+- **P4.5** ✅ Minimal Helm chart for k8s self-hosters at
+  `helm/swarm/`. Postgres + Redis in-cluster by default; opt in to
+  managed services via `postgres.enabled: false` +
+  `externalDatabase.url`. `helm lint` clean. (Render/Fly templates
   dropped — those were hosted-product-shaped.)
-- **P4.6** Verify Sentry self-host docs cover the `SENTRY_DSN` flow.
-  Already an opt-in extra; no project-managed dashboard.
+- **P4.6** ✅ `docs/observability.md` covers structured logs,
+  `/metrics`, `/health` vs `/ready`, the Sentry opt-in extra
+  (`SENTRY_DSN`, `uv sync --extra sentry`), and an explicit
+  "what we deliberately don't ship" section so self-hosters know
+  swarm doesn't phone home.
 
 ### Phase 5 — ~~Go-to-market~~ Dropped
 
@@ -140,16 +153,16 @@ contributor can revisit; not roadmap material today.
 Items that specifically make a community OSS project healthier. These
 are higher-impact than another polish pass on the UI.
 
-- **C1. Example agent gallery** in `packages/agents/community/`. Even
-  2–3 real examples (`rust-coder`, `prisma-reviewer`, `python-test-writer`)
-  makes the registry concept tangible. Today `index.json` is a
-  placeholder pointing at nothing.
-- **C2. Contributor walkthroughs** in `docs/`:
-  - "Adding a new LLM provider" — what goes in `packages/core/src/swarm_core/providers/`.
-  - "Writing a custom agent" — the YAML schema, picking a model,
-    prompts, when the orchestrator dispatches it.
-  - "Adding a tool" — how the tool registry works, sandbox
-    interaction.
+- **C1.** ✅ Example agent gallery in `packages/agents/community/`:
+  `rust-coder`, `python-test-writer`, `docs-writer`. Each ships a
+  full YAML + system prompt + validates via `swarm-agent validate`.
+  Plus a `README.md` at `packages/agents/community/` explaining the
+  structure for would-be contributors.
+- **C2.** ✅ Contributor walkthroughs in `docs/`:
+  - [`contributing-write-an-agent.md`](./docs/contributing-write-an-agent.md)
+  - [`contributing-add-a-provider.md`](./docs/contributing-add-a-provider.md)
+  - [`contributing-add-a-tool.md`](./docs/contributing-add-a-tool.md)
+  CONTRIBUTING.md + README link to all three.
 - **C3. `good first issue` triage pass.** Label 5–10 issues that
   match. Single biggest lever for first-time contributors.
 - **C4. Bring `/docs` (P3.4) up first** as the contributor doc home,

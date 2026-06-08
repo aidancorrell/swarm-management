@@ -21,6 +21,13 @@ jobs:
         run: uv sync --all-packages --all-extras
       - name: Lint
         run: uv run ruff check .
+      - name: Type check (advisory)
+        # Permissive baseline — see [tool.mypy] in pyproject.toml. We
+        # don't fail CI on type errors yet; ratchet over time as we
+        # clean the existing surface. Annotated as warnings in the
+        # job summary either way.
+        run: uv run mypy
+        continue-on-error: true
       - name: Test
         run: uv run pytest
       - name: Migration smoke test

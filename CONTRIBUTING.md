@@ -20,16 +20,22 @@ Concrete starting points, ordered by approachability:
 1. **Bug reports + reproductions.** File via the issue template; a
    minimal repro is the single most valuable thing you can hand us.
 2. **Community agents.** New roles, language coverage, framework
-   experts. See `packages/agents/community/` and
-   `packages/sdk/` (the `swarm-agent` CLI validates the YAML).
+   experts. See `packages/agents/community/` (real examples live
+   there) and the
+   [walkthrough](./docs/contributing-write-an-agent.md).
 3. **Provider adapters.** New LLM providers go in
    `packages/core/src/swarm_core/providers/`. Existing ones are
-   Anthropic, OpenAI, Gemini, Ollama.
-4. **Docs.** `docs/quickstart.md`, `docs/architecture.md`, `docs/cli.md`
+   Anthropic, OpenAI, Gemini, Ollama —
+   [walkthrough](./docs/contributing-add-a-provider.md).
+4. **New tools** that agents can call (HTTP fetch, git operations,
+   format conversion, etc.) —
+   [walkthrough](./docs/contributing-add-a-tool.md).
+5. **Docs.** `docs/quickstart.md`, `docs/architecture.md`, `docs/cli.md`
    are markdown. PRs welcome.
-5. **Roadmap items.** [ROADMAP.md](./ROADMAP.md) lists Phase 0–5 work.
-   Items marked **P*.X** are the canonical ids; reference them in
-   commit messages and PR titles.
+6. **Roadmap items.** [ROADMAP.md](./ROADMAP.md) lists Phase 0–4 work.
+   Items marked **P*.X** (and **C*** for community-OSS additions)
+   are the canonical ids; reference them in commit messages and PR
+   titles.
 
 ## Dev environment
 
@@ -136,13 +142,17 @@ asks:
 
 ## Submitting a community agent
 
-1. Use `swarm-agent new --name your-agent` (from `packages/sdk/`) to
-   scaffold a YAML.
-2. Run `swarm-agent validate path/to/your-agent.yaml` — must pass.
-3. Open a PR against `packages/agents/community/` with the YAML, a
-   short README, and (if applicable) example prompts.
+Full walkthrough: [`docs/contributing-write-an-agent.md`](./docs/contributing-write-an-agent.md).
+Short version:
+
+1. `uv run swarm-agent new --name your-agent --community` scaffolds
+   the YAML + prompt skeleton in `packages/agents/community/`.
+2. `uv run swarm-agent validate` against the YAML — must pass.
+3. Open a PR. Include example prompts in the PR body showing how
+   the orchestrator would dispatch the agent.
 4. PRs to `packages/agents/builtin/` are reviewed more strictly —
-   builtin agents are part of the supported product surface.
+   builtin agents are part of the supported product surface and
+   subject to the Phase 0 schema gate.
 
 ## Questions
 

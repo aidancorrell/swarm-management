@@ -2,10 +2,15 @@ name: swarm
 
 # Production-ish docker-compose for the swarm stack.
 #
-# Image tags are pinned to specific versions (not `:latest`) so a
-# `docker compose pull` upgrade is intentional, not accidental.
-# Replacing them with digest-pinned references (`@sha256:…`) is a
-# noted hardening follow-up in ROADMAP §E1-followup.
+# Third-party images are digest-pinned (`@sha256:…`) so a registry-side
+# retag can't silently change what we run. Tag remains in the comment
+# next to each pin for human readability — bump both together when
+# upgrading. See ROADMAP P4.2.
+#
+# To refresh a pin after `docker compose pull`:
+#   docker buildx imagetools inspect pgvector/pgvector:pg16
+#   docker buildx imagetools inspect redis:7.4-alpine
+# Copy the `Digest: sha256:…` line into the image: field below.
 #
 # Healthchecks gate `depends_on` so `compose up` doesn't race the
 # API into a not-yet-ready Postgres. The web service also waits on
@@ -16,7 +21,8 @@ name: swarm
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    # pgvector/pgvector:pg16 — pinned 2026-06-07
+    image: pgvector/pgvector:pg16@sha256:00ba258a66dac104fd5171074a0084462a64a1369d8513f3d0a634e2f24d15bc
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-swarm}
@@ -35,7 +41,8 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7.4-alpine
+    # redis:7.4-alpine — pinned 2026-06-07
+    image: redis:7.4-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
     restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"
