@@ -9,8 +9,7 @@ from `0.1.0` onward.
 ## [Unreleased]
 
 ### Added
-- Apache 2.0 license at the repo root and SPDX metadata in
-  `pyproject.toml`.
+- MIT license at the repo root and SPDX metadata in `pyproject.toml`.
 - `SECURITY.md` with a private-disclosure path via GitHub Security
   Advisories.
 - `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
@@ -30,6 +29,15 @@ from `0.1.0` onward.
 
 ### Changed
 - `README.md` — phase-status content moved to `ROADMAP.md`.
+
+### Verified
+- Frontend typecheck baseline: `pnpm --filter @swarm/web typecheck`
+  and `pnpm --filter @swarm/web lint` both run clean on pnpm 9.12.3
+  (matches CI). Closes P1.4.
+- Fail-loud guard smoke-tested via `next build`: solo mode (no
+  `AUTH_SECRET`) builds cleanly; multi-tenant mode with stub OAuth
+  creds aborts the build with the expected error message pointing at
+  the GitHub OAuth App registration.
 
 ### Notes
 This release is pre-1.0; the public API surface and CLI flags may

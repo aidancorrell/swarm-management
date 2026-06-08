@@ -3,7 +3,7 @@ name = "swarm-management"
 version = "0.0.1"
 description = "Open-source autonomous coding platform (working title: swarm management)"
 requires-python = ">=3.12,<3.13"
-license = "Apache-2.0"
+license = "MIT"
 license-files = ["LICENSE"]
 
 [tool.uv.workspace]

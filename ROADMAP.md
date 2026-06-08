@@ -41,7 +41,7 @@ is production trust; Phase 5 is community / GTM.
 These are the "you cannot have a public OSS repo without them" items.
 Most are paperwork.
 
-- **P0.1 LICENSE.** Apache 2.0 at the repo root + `license` field in
+- **P0.1 LICENSE.** MIT at the repo root + `license` field in
   `pyproject.toml`. Without this the repo is all-rights-reserved.
 - **P0.2 SECURITY.md.** Vulnerability disclosure address + handling
   policy. The project handles API keys, Fernet-encrypted secrets,
@@ -78,10 +78,12 @@ materially raise perceived quality.
 - **P1.3 Fail-loud on `AUTH_SECRET` mismatch.** Backend should refuse
   to start in multi-tenant mode if `AUTH_SECRET` looks like the
   dev placeholder.
-- **P1.4 Frontend typecheck baseline.** Fix corepack/pnpm locally
-  (see "Things only you can do" below), run `pnpm typecheck`, resolve
+- **P1.4 Frontend typecheck baseline.** ✅ *Closed 2026-06-07.* Installed
+  pnpm 9.12.3 via `npm i -g pnpm@9.12.3` (project pins this version
+  in `packageManager`); `pnpm install`, `pnpm --filter @swarm/web
+  typecheck`, and `pnpm --filter @swarm/web lint` all run clean. No
   drift between the stubbed types and the real next-auth v5
-  signatures. **(Closes A1.3-followup-7.)**
+  signatures. (Closed A1.3-followup-7.)
 - **P1.5 Rate-limit the public-facing routes** before any signups can
   open. Per-IP for `/api/auth/swarm-token`, per-installation for
   `/github/webhook`, per-workspace for `/jobs/from-prompt`.
@@ -180,7 +182,7 @@ action + where.**
 
 | What | Where | How |
 |---|---|---|
-| **Decide license** | Project-wide | Claude has staged **Apache 2.0** by default — Apache's patent grant is the standard for OSS infra (Temporal, Dagster, OpenTelemetry all use it). If you want MIT/AGPL instead, edit `LICENSE` + `pyproject.toml`'s `license` field. |
+| **Decide license** | Project-wide | **MIT** is in place (`LICENSE` + `pyproject.toml`). If you ever want Apache 2.0 or AGPL instead, edit both. |
 | **Repo rename** | github.com/aidancorrell/swarm-management → `…/swarm` (or your final name) | GitHub: repo Settings → top of page → "Rename". Update README clone command + `registry_url` default in `apps/api/src/swarm_api/config.py`. |
 | **Squat the PyPI / npm names** | pypi.org, npmjs.com | Reserve `swarm-orchestrator` (or whichever name you pick) so a Phase 1.10 release workflow can publish to it later. |
 
@@ -188,7 +190,7 @@ action + where.**
 
 | What | Where | How |
 |---|---|---|
-| **Fix corepack/pnpm so `pnpm install` works** | Your laptop | Two options: (a) `npm i -g corepack@latest`, or (b) `brew install pnpm` and stop using corepack. Then `pnpm install && pnpm --filter @swarm/web typecheck` — and fix any drift. CI is unaffected. |
+| ~~Fix corepack/pnpm so `pnpm install` works~~ | ~~Your laptop~~ | ✅ Closed 2026-06-07. `npm i -g pnpm@9.12.3` did the trick (matches the `packageManager` pin in `package.json`); typecheck + lint clean. |
 
 ### Block 3 — GitHub App + OAuth App (Phase 2 blocker)
 

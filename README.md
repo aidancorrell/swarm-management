@@ -5,7 +5,7 @@
 > blank workspace, or feature work on an existing repo.
 
 [![CI](https://github.com/aidancorrell/swarm-management/actions/workflows/ci.yml/badge.svg)](https://github.com/aidancorrell/swarm-management/actions/workflows/ci.yml)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Code of Conduct](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](./CODE_OF_CONDUCT.md)
 
 <!--
@@ -161,4 +161,4 @@ Found a security issue? Please use private disclosure — see
 
 ## License
 
-[Apache 2.0](./LICENSE).
+[MIT](./LICENSE).
