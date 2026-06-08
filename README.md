@@ -5,7 +5,6 @@
 > blank workspace, or feature work on an existing repo.
 
 [![CI](https://github.com/aidancorrell/swarm-management/actions/workflows/ci.yml/badge.svg)](https://github.com/aidancorrell/swarm-management/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/aidancorrell/swarm-management/branch/main/graph/badge.svg)](https://codecov.io/gh/aidancorrell/swarm-management)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Code of Conduct](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](./CODE_OF_CONDUCT.md)
 

@@ -47,9 +47,10 @@ from `0.1.0` onward.
   enqueues a FastAPI BackgroundTask, then returns immediately with
   `{status, repo_id, chunks_pending}`. The synchronous version
   blocked the request loop for minutes on big repos. 3 new tests.
-- **P1.9** — `pytest --cov` baseline: 69.0% line coverage across the
-  full workspace (300 tests). CI uploads `coverage.xml` to Codecov
-  (non-blocking on fork PRs). Codecov badge added to README.
+- **P1.9** — `pytest-cov` available for local coverage runs
+  (`uv run pytest --cov`). Current baseline: 69.0% line coverage
+  across 300 tests. No Codecov / hosted-coverage integration —
+  passing CI is the project's quality signal, not a hosted badge.
 - **P1.10** — Release workflow (`.github/workflows/release.yml`).
   Tag a `v*` commit and CI builds + pushes
   `ghcr.io/<owner>/swarm-{api,web,sandbox}:<tag>` (linux/amd64 +

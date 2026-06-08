@@ -72,8 +72,9 @@ GitHub Release, not "clone main and pray."
   mattered for multi-tenant signups; solo self-host doesn't need it.
 - **P1.8** mypy / pyright baseline on the API and core packages.
   Strict-typed Python signals "serious project" to contributors.
-- **P1.9** Coverage report via `pytest --cov` + Codecov badge in the
-  README header. Proof that 290 tests is real.
+- **P1.9** ✅ `pytest-cov` configured for local runs. (Skipped the
+  Codecov / hosted-badge route — passing CI is the quality signal,
+  not a third-party dashboard.)
 - **P1.10** **Release workflow.** On tag push: build + push
   `ghcr.io/aidancorrell/swarm-api:<tag>` and `swarm-web:<tag>`
   Docker images, create a GitHub Release with the CHANGELOG body.
@@ -195,12 +196,6 @@ deploy what you ship, and the "self-host" framing falls apart.
 |---|---|---|
 | **Enable GHCR for the repo** | Nothing to do, actually | GHCR images at `ghcr.io/<owner>/<image>` work out of the box for public repos; the workflow uses `GITHUB_TOKEN`. |
 | **Tag a release** | Local | `git tag v0.1.0 && git push --tags`. The release workflow takes it from there. |
-
-### To unlock P1.9 (coverage badge)
-
-| What | Where | How |
-|---|---|---|
-| **Enable Codecov on the repo** | https://app.codecov.io/gh/aidancorrell/swarm-management | Sign in with GitHub, "Add new repository," accept defaults. Public repos don't need a token for the upload action. |
 
 ### Phase 3 polish that needs visual eyes (deferred to when you can verify locally)
 
