@@ -24,7 +24,7 @@ try:
 
     _EMBEDDING_TYPE = _Vector(1536)
 except ImportError:
-    _EMBEDDING_TYPE = Text  # type: ignore[assignment]
+    _EMBEDDING_TYPE = Text
 
 
 # Reserved IDs for the "solo mode" backfill. When AUTH_SECRET is unset the

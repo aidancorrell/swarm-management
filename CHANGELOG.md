@@ -1,0 +1,106 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+from `0.1.0` onward.
+
+## [Unreleased]
+
+### Added
+- MIT license at the repo root and SPDX metadata in `pyproject.toml`.
+- `SECURITY.md` with a private-disclosure path via GitHub Security
+  Advisories.
+- `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+- `CONTRIBUTING.md` covering dev setup, commit conventions, the agent
+  schema gate, and the AI-PR policy.
+- `.github/` community plumbing: bug / feature / agent-submission issue
+  templates, PR template, `CODEOWNERS`, and Dependabot config for pip,
+  npm, and github-actions.
+- `.pre-commit-config.yaml` running ruff and basic file hygiene checks.
+- Fail-loud guard in `apps/web/auth.ts`: throws at module load when
+  `AUTH_SECRET` is set but `GITHUB_OAUTH_CLIENT_ID` / `_SECRET` are
+  still the `stub-…-replace-me` defaults.
+- Phased `ROADMAP.md` rewrite (Phases 0–5) replacing the day-by-day
+  list with referenceable `P*.X` ids.
+- README rewritten for new readers — leads with what the product does
+  and a screenshot slot instead of an internal phase-status table.
+
+### Changed
+- `README.md` — phase-status content moved to `ROADMAP.md`.
+
+### Verified
+- Frontend typecheck baseline: `pnpm --filter @swarm/web typecheck`
+  and `pnpm --filter @swarm/web lint` both run clean on pnpm 9.12.3
+  (matches CI). Closes P1.4.
+- Fail-loud guard smoke-tested via `next build`: solo mode (no
+  `AUTH_SECRET`) builds cleanly; multi-tenant mode with stub OAuth
+  creds aborts the build with the expected error message pointing at
+  the GitHub OAuth App registration.
+
+### Roadmap progress (Phase 1 batch)
+- **P1.3** — Backend `assert_auth_secret_is_real()` rejects known
+  placeholder values for `AUTH_SECRET` at `create_app()` time. Pairs
+  with the frontend P1.2 guard. 9 new tests.
+- **P1.6** — `/repos/{id}/embed` is now a 202-returning endpoint that
+  enqueues a FastAPI BackgroundTask, then returns immediately with
+  `{status, repo_id, chunks_pending}`. The synchronous version
+  blocked the request loop for minutes on big repos. 3 new tests.
+- **P1.9** — `pytest-cov` available for local coverage runs
+  (`uv run pytest --cov`). Current baseline: 69.0% line coverage
+  across 300 tests. No Codecov / hosted-coverage integration —
+  passing CI is the project's quality signal, not a hosted badge.
+- **P1.10** — Release workflow (`.github/workflows/release.yml`).
+  Tag a `v*` commit and CI builds + pushes
+  `ghcr.io/<owner>/swarm-{api,web,sandbox}:<tag>` (linux/amd64 +
+  arm64) and drafts a GitHub Release with auto-generated notes.
+
+### Phase 4 progress
+- **P4.2** — Postgres + Redis images digest-pinned in
+  `docker-compose.yml` (pinned 2026-06-07).
+- **P4.3** — Per-service `cpus` + `memory` limits on `api` and `web`
+  in `docker-compose.yml`. Overridable via env
+  (`API_CPU_LIMIT`/`API_MEMORY_LIMIT`/etc.). Defaults are conservative.
+- **P4.4** — Sandbox image builds as a compose service (`sandbox`,
+  `profiles: ["build-only"]`). Deployers no longer have to remember
+  `make sandbox` separately; `compose --profile build-only build
+  sandbox` does it.
+- **P4.5** — Minimal Helm chart at `helm/swarm/`. Postgres + Redis
+  in-cluster by default; opt in to managed services via
+  `externalDatabase.url` / `externalRedis.url`. `helm lint` clean.
+- **P4.6** — `docs/observability.md` documents structured logs,
+  `/metrics`, `/health` vs `/ready`, the Sentry opt-in, and what
+  swarm deliberately doesn't ship (no telemetry phone-home, no
+  bundled exception reporter, no hosted dashboard).
+
+### Phase 1 progress (this batch)
+- **P1.5** — In-process token-bucket rate limiter
+  (`apps/api/src/swarm_api/rate_limit.py`). Wired into
+  `/jobs/from-prompt` and `/github/webhook`. 5 new tests.
+- **P1.8** — Permissive mypy baseline. Advisory in CI
+  (`continue-on-error`). 5 stale `# type: ignore` comments removed
+  along the way.
+
+### Community-OSS additions
+- **C1** — Three real example agents in
+  `packages/agents/community/`: `rust-coder`,
+  `python-test-writer`, `docs-writer`. Each ships YAML + system
+  prompt + validates with `swarm-agent validate`. Plus a README.
+- **C2** — Three contributor walkthroughs in `docs/`: writing an
+  agent, adding a provider, adding a tool. Linked from
+  `CONTRIBUTING.md` and the README.
+
+### ROADMAP
+- Rewritten to drop **Phase 5 (GTM)** entirely. Recast as a
+  community-OSS plan: Phase 0 (legal/community gate, done), Phase 1
+  (v0.1.0 release gate), Phase 2 (GitHub App, deferred), Phase 3 (UX
+  polish), Phase 4 (self-hoster trust). Plus a new "Community-OSS
+  additions" section: example agent gallery, contributor walkthroughs,
+  good-first-issue triage pass.
+
+### Notes
+This release is pre-1.0; the public API surface and CLI flags may
+still change.
+
+[Unreleased]: https://github.com/aidancorrell/swarm-management/compare/HEAD...HEAD

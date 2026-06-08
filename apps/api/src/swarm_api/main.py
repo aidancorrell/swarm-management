@@ -13,7 +13,7 @@ from swarm_core.runs import JobStatus, TaskStatus
 
 from . import repo_store as _repo_store_mod
 from . import store as _store_mod
-from .config import get_settings
+from .config import assert_auth_secret_is_real, get_settings
 from .db import Base, ensure_solo_tenancy, make_engine, make_session_factory
 from .logging import configure_logging, get_logger
 from .middleware import ApiKeyMiddleware, BodySizeLimitMiddleware
@@ -188,6 +188,12 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(level=settings.log_level, json=settings.log_json)
+
+    # Multi-tenant mode is signalled by AUTH_SECRET being set. Refuse to
+    # boot with a placeholder. Solo mode (empty secret) skips the check.
+    # Matches the frontend P1.2 guard in apps/web/auth.ts.
+    if settings.auth_secret:
+        assert_auth_secret_is_real(settings.auth_secret)
 
     if init_sentry(settings.sentry_dsn, settings.sentry_environment):
         get_logger(__name__).info(

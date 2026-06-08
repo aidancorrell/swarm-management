@@ -48,6 +48,24 @@ def _make_fake_registry(provider: FakeProvider) -> ProviderRegistry:
     return registry
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiters() -> Iterator[None]:
+    """Clear per-IP rate-limit buckets between tests so state from one
+    test doesn't bleed into the next. The limiter itself stays active —
+    set `SWARM_RATE_LIMIT_DISABLED=1` to bypass entirely.
+    """
+    from swarm_api.rate_limit import (
+        JOBS_FROM_PROMPT_LIMITER,
+        WEBHOOK_LIMITER,
+    )
+
+    JOBS_FROM_PROMPT_LIMITER.reset()
+    WEBHOOK_LIMITER.reset()
+    yield
+    JOBS_FROM_PROMPT_LIMITER.reset()
+    WEBHOOK_LIMITER.reset()
+
+
 @pytest.fixture
 def client(monkeypatch) -> Iterator[TestClient]:
     monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///:memory:")

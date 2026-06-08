@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 
@@ -82,3 +83,63 @@ def test_delete_repo(client: TestClient, tmp_path: Path) -> None:
 def test_delete_repo_404(client: TestClient) -> None:
     resp = client.delete("/repos/no-such-repo")
     assert resp.status_code == 404
+
+
+# --- P1.6 — /repos/{id}/embed runs in the background ----------------------
+
+
+def test_embed_returns_404_for_missing_repo(client: TestClient) -> None:
+    resp = client.post("/repos/no-such-repo/embed")
+    assert resp.status_code == 404
+
+
+def test_embed_returns_400_without_openai_key(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Force the key resolver to return None regardless of what's actually
+    # in the test environment — `get_settings()` is @lru_cached and may
+    # have picked up a real OPENAI_API_KEY from the developer's .env
+    # before the fixture cleared it.
+    from swarm_api import embeddings as _embeddings
+
+    async def _no_key(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(_embeddings, "resolve_openai_key", _no_key)
+
+    (tmp_path / "main.py").write_text("def hello(): return 'world'\n")
+    repo_id = client.post("/repos", json={"path": str(tmp_path)}).json()["id"]
+
+    resp = client.post(f"/repos/{repo_id}/embed")
+    assert resp.status_code == 400
+    assert "OpenAI" in resp.json()["detail"]
+
+
+def test_embed_returns_202_with_pending_count(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The endpoint must return 202 with a useful shape, not block on
+    the embedding network call. (Previously this route ran the entire
+    embedding pass synchronously inside the request handler — multi-minute
+    for a real repo. P1.6.)
+    """
+    from swarm_api import embeddings as _embeddings
+
+    async def _stub_key(*args, **kwargs):
+        return "sk-test"
+
+    async def _stub_embed(texts, *, api_key, **kwargs):
+        return [[0.0] * 1536 for _ in texts]
+
+    monkeypatch.setattr(_embeddings, "resolve_openai_key", _stub_key)
+    monkeypatch.setattr(_embeddings, "embed_texts", _stub_embed)
+
+    (tmp_path / "main.py").write_text("def hello(): return 'world'\n")
+    repo_id = client.post("/repos", json={"path": str(tmp_path)}).json()["id"]
+
+    resp = client.post(f"/repos/{repo_id}/embed")
+    assert resp.status_code == 202
+    body = resp.json()
+    assert body["repo_id"] == repo_id
+    assert body["status"] in ("started", "noop")
+    assert "chunks_pending" in body

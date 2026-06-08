@@ -1,0 +1,33 @@
+swarm is starting up in namespace {{ .Release.Namespace }}.
+
+Watch the pods come up:
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+Port-forward the web UI:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "swarm.fullname" . }}-web 3000:{{ .Values.web.service.port }}
+  open http://localhost:3000
+
+Port-forward the API for a sanity check:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "swarm.fullname" . }}-api 8000:{{ .Values.api.service.port }}
+  curl http://localhost:8000/health
+
+If you didn't set the ANTHROPIC_API_KEY (or any provider key) in your
+values, the API will boot but every job will fail at the architect
+step. Set it via:
+
+  helm upgrade --reuse-values {{ .Release.Name }} ./helm/swarm \
+    --set api.secrets.ANTHROPIC_API_KEY=sk-ant-...
+
+Or, preferred, point the chart at an existing Secret you manage
+yourself:
+
+  --set api.existingSecret=my-swarm-secrets
+
+For multi-tenant mode (Auth.js sign-in), generate AUTH_SECRET:
+
+  openssl rand -base64 48
+
+and set it on BOTH api.secrets.AUTH_SECRET and web.secrets.AUTH_SECRET.
+They must match.
+
+See helm/swarm/README.md and ROADMAP.md §P4.5 for more.

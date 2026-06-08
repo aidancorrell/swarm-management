@@ -245,21 +245,64 @@ class SearchOut(BaseModel):
     chunks: list[dict]
 
 
-@router.post("/{repo_id}/embed")
+async def _embed_pending_chunks(repo_id: str, api_key: str) -> int:
+    """Embed every chunk in `repo_id` that lacks an embedding. Returns
+    the count updated. Public so tests can exercise the work directly
+    without a TestClient round-trip.
+    """
+    from sqlalchemy import select
+
+    from .. import embeddings as _embeddings
+    from ..db import CodeChunkRecord
+
+    async with _repo_store._session_factory() as session:
+        result = await session.execute(
+            select(CodeChunkRecord)
+            .where(CodeChunkRecord.repo_id == repo_id)
+            .where(CodeChunkRecord.embedding.is_(None))
+        )
+        chunks = list(result.scalars())
+
+    if not chunks:
+        return 0
+
+    texts = [c.content for c in chunks]
+    try:
+        vectors = await _embeddings.embed_texts(texts, api_key=api_key)
+    except _embeddings.EmbeddingError as exc:
+        log.error("repo.embed.failed", repo_id=repo_id, error=str(exc))
+        return 0
+
+    updated = await _repo_store.update_chunk_embeddings(
+        repo_id, dict(zip([c.id for c in chunks], vectors, strict=True))
+    )
+    log.info("repo.embed.done", repo_id=repo_id, updated=updated)
+    return updated
+
+
+@router.post("/{repo_id}/embed", status_code=202)
 async def embed_repo_chunks(
     repo_id: str,
     request: Request,
+    background_tasks: BackgroundTasks,
     ctx: AuthContext = Depends(get_auth_context),
 ) -> dict:
-    """Backfill embeddings for a previously-ingested repo.
+    """Kick off backfill of embeddings for a previously-ingested repo.
 
-    Runs synchronously today — for repos with thousands of chunks this
-    can take a minute; moving to a background task is a small follow-up.
+    The endpoint validates inputs synchronously (repo exists, OpenAI key
+    available, count of pending chunks) and returns 202 immediately. The
+    actual embedding work runs in a FastAPI BackgroundTask after the
+    response is sent, so a multi-thousand-chunk repo no longer blocks
+    the request loop for minutes. (P1.6.)
+
     Requires an OpenAI key, either in the workspace secrets store as
     `openai_api_key` or in the `OPENAI_API_KEY` env var.
     """
+    from sqlalchemy import func, select
+
     from .. import embeddings as _embeddings
     from ..config import get_settings as _gs
+    from ..db import CodeChunkRecord
 
     record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
@@ -278,33 +321,31 @@ async def embed_repo_chunks(
             "no OpenAI API key configured (workspace secret 'openai_api_key' or env OPENAI_API_KEY)",
         )
 
-    # Fetch all chunks for this repo that don't yet have an embedding.
-    from sqlalchemy import select
-
-    from ..db import CodeChunkRecord
-
-    async with _repo_store._session_factory() as session:  # type: ignore[misc]
-        result = await session.execute(
-            select(CodeChunkRecord)
+    # Count pending chunks so the response carries useful info without
+    # loading every row into memory.
+    async with _repo_store._session_factory() as session:
+        pending = await session.scalar(
+            select(func.count())
+            .select_from(CodeChunkRecord)
             .where(CodeChunkRecord.repo_id == repo_id)
             .where(CodeChunkRecord.embedding.is_(None))
         )
-        chunks = list(result.scalars())
+    pending = int(pending or 0)
 
-    if not chunks:
-        return {"embedded": 0, "skipped": "no chunks lacking embeddings"}
+    if pending == 0:
+        return {
+            "status": "noop",
+            "repo_id": repo_id,
+            "chunks_pending": 0,
+        }
 
-    texts = [c.content for c in chunks]
-    try:
-        vectors = await _embeddings.embed_texts(texts, api_key=api_key)
-    except _embeddings.EmbeddingError as exc:
-        raise HTTPException(502, str(exc)) from exc
-
-    updated = await _repo_store.update_chunk_embeddings(
-        repo_id, dict(zip([c.id for c in chunks], vectors, strict=True))
-    )
-    log.info("repo.embed.done", repo_id=repo_id, updated=updated)
-    return {"embedded": updated}
+    background_tasks.add_task(_embed_pending_chunks, repo_id, api_key)
+    log.info("repo.embed.enqueued", repo_id=repo_id, chunks_pending=pending)
+    return {
+        "status": "started",
+        "repo_id": repo_id,
+        "chunks_pending": pending,
+    }
 
 
 @router.get("/{repo_id}/search", response_model=SearchOut)

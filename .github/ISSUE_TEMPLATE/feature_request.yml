@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new capability, integration, or improvement.
+title: "[feature] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before filing, please check [ROADMAP.md](https://github.com/aidancorrell/swarm-management/blob/main/ROADMAP.md) —
+        the work may already be a tracked Phase 0–5 item. If so, please
+        link the **P*.X** id and add context rather than opening a duplicate.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: The use case, not the proposed solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution (optional)
+      description: If you have a shape in mind, describe it. Tradeoffs welcome.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+
+  - type: input
+    id: roadmap_link
+    attributes:
+      label: Related ROADMAP id (if any)
+      placeholder: e.g. P2.3, P3.1
+
+  - type: checkboxes
+    id: willingness
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd be willing to submit a PR for this.
+        - label: I'd like to discuss the design first via Discussions.

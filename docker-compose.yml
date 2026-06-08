@@ -2,10 +2,15 @@ name: swarm
 
 # Production-ish docker-compose for the swarm stack.
 #
-# Image tags are pinned to specific versions (not `:latest`) so a
-# `docker compose pull` upgrade is intentional, not accidental.
-# Replacing them with digest-pinned references (`@sha256:…`) is a
-# noted hardening follow-up in ROADMAP §E1-followup.
+# Third-party images are digest-pinned (`@sha256:…`) so a registry-side
+# retag can't silently change what we run. Tag remains in the comment
+# next to each pin for human readability — bump both together when
+# upgrading. See ROADMAP P4.2.
+#
+# To refresh a pin after `docker compose pull`:
+#   docker buildx imagetools inspect pgvector/pgvector:pg16
+#   docker buildx imagetools inspect redis:7.4-alpine
+# Copy the `Digest: sha256:…` line into the image: field below.
 #
 # Healthchecks gate `depends_on` so `compose up` doesn't race the
 # API into a not-yet-ready Postgres. The web service also waits on
@@ -16,7 +21,8 @@ name: swarm
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    # pgvector/pgvector:pg16 — pinned 2026-06-07
+    image: pgvector/pgvector:pg16@sha256:00ba258a66dac104fd5171074a0084462a64a1369d8513f3d0a634e2f24d15bc
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-swarm}
@@ -35,7 +41,8 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7.4-alpine
+    # redis:7.4-alpine — pinned 2026-06-07
+    image: redis:7.4-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
     restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -129,6 +136,15 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+    # P4.3 — defence against a runaway agent loop or memory leak eating
+    # the host. Override these via env in a `compose.override.yml` if
+    # your workload genuinely needs more (large repo ingest, long
+    # multi-agent jobs).
+    deploy:
+      resources:
+        limits:
+          cpus: "${API_CPU_LIMIT:-2.0}"
+          memory: ${API_MEMORY_LIMIT:-2g}
 
   web:
     build:
@@ -152,6 +168,27 @@ services:
       timeout: 5s
       retries: 6
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "${WEB_CPU_LIMIT:-1.0}"
+          memory: ${WEB_MEMORY_LIMIT:-1g}
+
+  # P4.4 — sandbox image, built but not run as a service. Previously
+  # deployers had to remember `make sandbox` separately; now `docker
+  # compose build sandbox` (or `compose up --build`) produces it
+  # alongside everything else. Tagged so the api service's
+  # SANDBOX_IMAGE default (swarm-sandbox:latest) resolves locally.
+  sandbox:
+    image: swarm-sandbox:latest
+    build:
+      context: docker/sandbox
+      dockerfile: Dockerfile
+    # Not actually started — agent runs spawn one-shot containers from
+    # this image. `profiles` keeps it out of `compose up` unless
+    # explicitly invoked.
+    profiles: ["build-only"]
+    command: ["true"]
 
 volumes:
   postgres-data:

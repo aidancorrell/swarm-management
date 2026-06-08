@@ -104,3 +104,36 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+# AUTH_SECRET values shipped as dev stubs in other parts of the project
+# that must not show up in a real deployment. Strings here trip the
+# fail-loud check in `assert_auth_secret_is_real`.
+_AUTH_SECRET_PLACEHOLDERS = frozenset(
+    {
+        # apps/web/auth.ts STUB_AUTH_SECRET.
+        "dev-only-stub-secret-do-not-use-in-prod",
+        # Common copy-paste-from-docs values.
+        "changeme",
+        "change-me",
+        "replace-me",
+        "your-secret-here",
+        "secret",
+    }
+)
+
+
+def assert_auth_secret_is_real(secret: str) -> None:
+    """Refuse to boot in multi-tenant mode with a placeholder secret.
+
+    Solo mode (empty `secret`) is fine — caller skips this check.
+    Raises ValueError if the secret is one of the known dev/example
+    placeholders. The frontend has the matching P1.2 guard.
+    """
+    if secret.strip().lower() in _AUTH_SECRET_PLACEHOLDERS:
+        raise ValueError(
+            "AUTH_SECRET is set to a known placeholder value. Generate a "
+            "real one with `openssl rand -base64 48` and set it in the "
+            "API process environment (must match the value in the Next.js "
+            "process). See ROADMAP §Block 3 / docs/quickstart.md."
+        )

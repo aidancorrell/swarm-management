@@ -1,0 +1,94 @@
+version: 2
+updates:
+  # Python deps — workspace root + every workspace member that has its own
+  # pyproject.toml.
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["deps", "python"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  - package-ecosystem: pip
+    directory: "/apps/api"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["deps", "python", "api"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  - package-ecosystem: pip
+    directory: "/packages/core"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["deps", "python", "core"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  - package-ecosystem: pip
+    directory: "/packages/cli"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: ["deps", "python", "cli"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  - package-ecosystem: pip
+    directory: "/packages/sdk"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: ["deps", "python", "sdk"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  # Frontend deps. next-auth is on a beta channel so expect frequent PRs;
+  # apply them deliberately.
+  - package-ecosystem: npm
+    directory: "/apps/web"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["deps", "web"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  # GitHub Actions (CI workflow + any future release / scheduled workflows).
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: ["deps", "ci"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope
+
+  # Docker base images — keep pgvector, redis, sandbox base images current.
+  - package-ecosystem: docker
+    directory: "/docker/sandbox"
+    schedule:
+      interval: weekly
+      day: monday
+    labels: ["deps", "docker"]
+    commit-message:
+      prefix: "chore(deps)"
+      include: scope

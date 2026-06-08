@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or discussion
+    url: https://github.com/aidancorrell/swarm-management/discussions
+    about: For usage questions, ideas, or anything that isn't a clear bug or feature request.
+  - name: Security report
+    url: https://github.com/aidancorrell/swarm-management/security/advisories/new
+    about: Privately report a vulnerability. Please do not file a public issue for security reports.
