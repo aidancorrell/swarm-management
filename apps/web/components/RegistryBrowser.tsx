@@ -8,12 +8,15 @@ import {
   type RegistryAgent,
   type RegistryIndex,
 } from "@/lib/api";
+import { SkeletonList } from "@/components/Skeleton";
+import { useToast } from "@/components/Toast";
 
 interface RegistryBrowserProps {
   installedAgents?: AgentInfo[];
 }
 
 export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) {
+  const toast = useToast();
   const [index, setIndex] = useState<RegistryIndex | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +38,12 @@ export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) 
     try {
       await installAgent(agentId);
       setInstallStatus((prev) => ({ ...prev, [agentId]: "success" }));
+      toast.success(`Installed ${agentId}.`);
     } catch (err) {
       setInstallStatus((prev) => ({ ...prev, [agentId]: "error" }));
+      toast.error(`Failed to install ${agentId}: ${(err as Error).message}`, {
+        action: { label: "Retry", onAction: () => handleInstall(agentId) },
+      });
     } finally {
       setInstalling(null);
     }
@@ -44,16 +51,23 @@ export function RegistryBrowser({ installedAgents = [] }: RegistryBrowserProps) 
 
   if (loading) {
     return (
-      <div style={{ fontSize: 8, color: "var(--ds-info)", padding: "16px 0", textAlign: "center" }}>
-        <span className="cursor-blink">█</span> LOADING REGISTRY…
+      <div className="py-2">
+        <SkeletonList rows={4} rowHeight="3rem" gap="0.5rem" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div style={{ fontSize: 8, color: "#ef5350", padding: 8, border: "1px solid #ef5350" }}>
-        ⚠ FAILED TO LOAD REGISTRY: {error}
+      <div
+        className="rounded-ds-sm border p-3 text-[var(--ds-text-sm)]"
+        style={{
+          borderColor: "var(--ds-danger)",
+          color: "var(--ds-danger)",
+          background: "var(--ds-danger-soft)",
+        }}
+      >
+        ⚠ Failed to load registry: {error}
       </div>
     );
   }

@@ -12,6 +12,7 @@ import { AgentSprite } from "./AgentSprite";
 import { agentColor } from "@/lib/agent-colors";
 import { PROVIDERS, modelsForProvider } from "@/lib/models";
 import { Badge, Button, Card, Spinner, type BadgeProps } from "@/components/ui";
+import { SkeletonRow } from "@/components/Skeleton";
 
 /** Maps task complexity → ds Badge tone + human label. */
 const COMPLEXITY: Record<TaskNode["complexity"], { tone: BadgeProps["tone"]; label: string }> = {
@@ -106,12 +107,28 @@ export function PlanView({
           <Spinner size={14} />
           <span>Drafting the plan…</span>
         </div>
-        <pre
-          className="ds-tabular m-0 max-h-80 overflow-auto whitespace-pre-wrap break-words p-5 font-mono text-[12.5px] leading-relaxed text-[var(--ds-text-secondary)]"
-          style={{ background: "var(--ds-surface-1)" }}
-        >
-          {raw || "…"}
-        </pre>
+        {raw ? (
+          <pre
+            className="ds-tabular m-0 max-h-80 overflow-auto whitespace-pre-wrap break-words p-5 font-mono text-[12.5px] leading-relaxed text-[var(--ds-text-secondary)]"
+            style={{ background: "var(--ds-surface-1)" }}
+          >
+            {raw}
+          </pre>
+        ) : (
+          <div
+            className="flex flex-col gap-3 p-5"
+            style={{ background: "var(--ds-surface-1)" }}
+            aria-label="Drafting the plan…"
+          >
+            <SkeletonRow width="48%" height="1.1rem" />
+            <SkeletonRow width="80%" height="0.85rem" />
+            <SkeletonRow width="68%" height="0.85rem" />
+            <SkeletonRow width="40%" height="1rem" className="mt-2" />
+            <SkeletonRow width="75%" height="0.85rem" />
+            <SkeletonRow width="62%" height="0.85rem" />
+            <SkeletonRow width="55%" height="0.85rem" />
+          </div>
+        )}
       </Card>
     );
   }

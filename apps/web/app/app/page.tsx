@@ -7,13 +7,13 @@ import { cn } from "@/lib/utils";
 import { PromptForm } from "@/components/PromptForm";
 import { RepoSelector } from "@/components/RepoSelector";
 import { RegistryBrowser } from "@/components/RegistryBrowser";
-import { SettingsPanel } from "@/components/SettingsPanel";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { SpecEditor } from "@/components/SpecEditor";
 import { PlanView } from "@/components/PlanView";
 import { JobView } from "@/components/JobView";
 import { StepperRail, type RailStep } from "@/components/StepperRail";
 import { SectionShell } from "@/components/SectionShell";
+import { useToast } from "@/components/Toast";
 import {
   PlanValidationError,
   estimateCost,
@@ -38,6 +38,7 @@ type Step = "prompt" | "spec" | "plan" | "execute";
 const STEP_IDS: Step[] = ["prompt", "spec", "plan", "execute"];
 
 export default function Home() {
+  const toast = useToast();
   const [step, setStep] = useState<Step>("prompt");
   const [activeSection, setActiveSection] = useState<Step>("prompt");
   const [spec, setSpec] = useState("");
@@ -236,7 +237,9 @@ export default function Home() {
         } catch { /* ignore */ }
       }, 2000);
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message;
+      setError(msg);
+      toast.error(`Ingest failed: ${msg}`);
       setIngestingRepo(false);
     }
   }
@@ -259,7 +262,13 @@ export default function Home() {
         setSpec((prev) => prev + chunk);
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") setError((err as Error).message);
+      if ((err as Error).name !== "AbortError") {
+        const msg = (err as Error).message;
+        setError(msg);
+        toast.error(`Architect failed: ${msg}`, {
+          action: { label: "Retry", onAction: () => runArchitect(prompt) },
+        });
+      }
     } finally {
       setSpecStreaming(false);
       abortRef.current = null;
@@ -283,7 +292,13 @@ export default function Home() {
         setPlanRaw(buffer);
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") setError((err as Error).message);
+      if ((err as Error).name !== "AbortError") {
+        const msg = (err as Error).message;
+        setError(msg);
+        toast.error(`Planner failed: ${msg}`, {
+          action: { label: "Retry", onAction: runPlanner },
+        });
+      }
       setPlanStreaming(false);
       abortRef.current = null;
       return;
@@ -295,7 +310,9 @@ export default function Home() {
     try {
       parsed = JSON.parse(buffer);
     } catch {
-      setError("Planner did not return valid JSON. Check the raw output below and re-run.");
+      const msg = "Planner did not return valid JSON. Check the raw output below and re-run.";
+      setError(msg);
+      toast.error(msg);
       return;
     }
     try {
@@ -304,9 +321,13 @@ export default function Home() {
       estimateCost(validated.plan).then(setEstimate).catch(() => {});
     } catch (err) {
       if (err instanceof PlanValidationError) {
-        setError("Planner output failed validation. See the raw output below for details.");
+        const msg = "Planner output failed validation. See the raw output below for details.";
+        setError(msg);
+        toast.error(msg);
       } else {
-        setError((err as Error).message);
+        const msg = (err as Error).message;
+        setError(msg);
+        toast.error(`Plan validation failed: ${msg}`);
       }
     }
   }
@@ -331,14 +352,32 @@ export default function Home() {
           snapshot.status === "cancelled"
         ) {
           listJobs().then(setHistory).catch(() => {});
+          notifyJobTerminal(snapshot);
           break;
         }
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") setError((err as Error).message);
+      if ((err as Error).name !== "AbortError") {
+        const msg = (err as Error).message;
+        setError(msg);
+        toast.error(`Retry failed: ${msg}`);
+      }
     } finally {
       setJobRunning(false);
       abortRef.current = null;
+    }
+  }
+
+  function notifyJobTerminal(snapshot: JobRun) {
+    const jobUrl = `/app/jobs/${snapshot.job_id}`;
+    if (snapshot.status === "completed") {
+      toast.success("Job completed.", {
+        action: { label: "Open job", onAction: () => window.open(jobUrl, "_self") },
+      });
+    } else if (snapshot.status === "failed") {
+      toast.error("Job failed.", {
+        action: { label: "Open job", onAction: () => window.open(jobUrl, "_self") },
+      });
     }
   }
 
@@ -366,11 +405,16 @@ export default function Home() {
         setJob(snapshot);
         if (snapshot.status === "completed" || snapshot.status === "failed" || snapshot.status === "cancelled") {
           listJobs().then(setHistory).catch(() => {});
+          notifyJobTerminal(snapshot);
           break;
         }
       }
     } catch (err) {
-      if ((err as Error).name !== "AbortError") setError((err as Error).message);
+      if ((err as Error).name !== "AbortError") {
+        const msg = (err as Error).message;
+        setError(msg);
+        toast.error(`Execution failed: ${msg}`);
+      }
     } finally {
       setJobRunning(false);
       abortRef.current = null;
@@ -455,8 +499,6 @@ export default function Home() {
             >
               Settings
             </Link>
-            {/* Legacy quick-access dropdown; will retire once D5 stabilises. */}
-            <SettingsPanel />
           </div>
         </div>
       </div>
@@ -529,7 +571,7 @@ export default function Home() {
               <span
                 style={{
                   color: "var(--ds-text-tertiary)",
-                  fontSize: 12,
+                  fontSize: "var(--ds-text-xs)",
                   transition: "transform 150ms ease",
                   transform: showRegistry ? "rotate(180deg)" : "rotate(0deg)",
                   display: "inline-block",
@@ -572,7 +614,7 @@ export default function Home() {
           {error && step === "spec" && (
             <div
               className="pixel-box"
-              style={{ borderColor: "var(--red-bright)", padding: 12, fontSize: "0.85em", color: "var(--red-bright)" }}
+              style={{ borderColor: "var(--ds-danger)", padding: 12, fontSize: "var(--ds-text-sm)", color: "var(--ds-danger)" }}
             >
               ⚠ {error}
             </div>
@@ -607,7 +649,7 @@ export default function Home() {
           {plan && selectedRepo?.url && (
             <label
               className="pixel-box-raised p-3 flex items-center gap-2"
-              style={{ fontSize: "0.75em", color: "var(--text-dim)", cursor: "pointer" }}
+              style={{ fontSize: "var(--ds-text-xs)", color: "var(--ds-text-tertiary)", cursor: "pointer" }}
             >
               <input
                 type="checkbox"
@@ -621,17 +663,17 @@ export default function Home() {
           {plan && !selectedRepoId && (
             <div
               className="pixel-box-raised p-3"
-              style={{ fontSize: "0.8em", color: "var(--text-dim)" }}
+              style={{ fontSize: "var(--ds-text-xs)", color: "var(--ds-text-tertiary)" }}
             >
               <div className="flex items-center gap-2 mb-2">
                 <span
                   className="badge"
                   style={{
-                    fontSize: "0.85em",
+                    fontSize: "var(--ds-text-xs)",
                     padding: "1px 6px",
-                    background: "color-mix(in srgb, var(--green-bright) 18%, transparent)",
-                    color: "var(--green-bright)",
-                    border: "1px solid var(--green-bright)",
+                    background: "color-mix(in srgb, var(--ds-success) 18%, transparent)",
+                    color: "var(--ds-success)",
+                    border: "1px solid var(--ds-success)",
                   }}
                 >
                   GREENFIELD
@@ -650,10 +692,10 @@ export default function Home() {
                     typeof window !== "undefined" ? "$JOBS_DIR/<job_id>" : "scratch"
                   })`}
                   className="input-pixel flex-1"
-                  style={{ fontSize: "0.95em", fontFamily: "var(--font-mono)" }}
+                  style={{ fontSize: "var(--ds-text-sm)", fontFamily: "var(--font-mono)" }}
                 />
               </label>
-              <p style={{ fontSize: "0.85em", opacity: 0.7, marginTop: 6 }}>
+              <p style={{ fontSize: "var(--ds-text-xs)", opacity: 0.7, marginTop: 6 }}>
                 Absolute path. Tip: <code>~/projects/my-new-thing</code> works
                 (tildes are expanded server-side). Leave empty to write to a
                 scratch directory you can browse from the job page later.
@@ -707,11 +749,11 @@ function JobHistory({ jobs }: { jobs: JobRun[] }) {
                   style={{
                     background: "var(--bg-deep)",
                     border: "1px solid var(--border-hi)",
-                    fontSize: "0.7em",
+                    fontSize: "var(--ds-text-xs)",
                   }}
                 >
                   <div className="flex items-center gap-3">
-                    <span className={cn(statusClass, "badge")} style={{ fontSize: "0.85em", padding: "1px 6px" }}>
+                    <span className={cn(statusClass, "badge")} style={{ fontSize: "var(--ds-text-xs)", padding: "1px 6px" }}>
                       {j.status.toUpperCase()}
                     </span>
                     <span style={{ fontFamily: "var(--font-mono)", color: "var(--text-dim)" }}>{j.job_id}</span>

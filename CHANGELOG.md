@@ -8,6 +8,40 @@ from `0.1.0` onward.
 
 ## [Unreleased]
 
+### Frontend polish (Phase 3, code-side items)
+
+- **P3.5** — Replaced the last 10 inline px/em font-sizes in
+  `apps/web/app/app/page.tsx` with `--ds-text-*` design tokens. Also
+  swapped legacy color tokens (`var(--red-bright)`, `var(--text-dim)`,
+  `var(--green-bright)`) for `--ds-*` equivalents on the surfaces
+  touched.
+- **P3.2** — Deleted the legacy `SettingsPanel` dropdown
+  (`apps/web/components/SettingsPanel.tsx`) and its render site in
+  the `/app` top bar. `/app/settings` now owns identity, workspaces,
+  GitHub, secrets, theme, and the legacy API-key entry.
+- **P3.4 (`/docs` route)** — New Next.js route renders
+  `docs/*.md` at `/docs` (index) and `/docs/<slug>`. All 8 docs
+  pre-render to static HTML at build time. Markdown styled by a new
+  `.ds-prose` class in `globals.css` (headings, lists, blockquotes,
+  tables, code). Top-nav + footer wired. Each rendered page links
+  back to GitHub for "Edit on GitHub" PRs.
+- **P3.1 — Toast + Skeleton migration**, five call sites:
+  - **PromptForm errors** → routed via `runArchitect`/`runPlanner`
+    in the `/app` monolith; each catches surface a `toast.error(...)`
+    with a Retry action.
+  - **JobView terminal events** → new `notifyJobTerminal` helper in
+    `/app/page.tsx` fires `toast.success("Job completed.")` or
+    `toast.error("Job failed.")` with an "Open job" action.
+  - **SpecEditor empty-streaming state** → blinking placeholder
+    replaced with `SkeletonRow`s shaped like a spec (heading +
+    paragraphs).
+  - **PlanView empty-streaming state** → same pattern, shaped like a
+    DAG outline.
+  - **RegistryBrowser loading state** → "█ LOADING REGISTRY…"
+    replaced with `<SkeletonList rows={4} rowHeight="3rem" />`.
+    Install errors now also raise `toast.error` with Retry.
+  - **Repo ingest failures** → `toast.error`.
+
 ### Quality follow-on (post-PR #2)
 
 - **P1.8 ratchet** — All 11 real mypy errors fixed:
