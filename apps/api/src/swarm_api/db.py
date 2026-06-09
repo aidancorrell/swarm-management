@@ -13,7 +13,11 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from .config import get_settings
@@ -211,16 +215,16 @@ class CodeChunkRecord(Base):
     embedding: Mapped[list | None] = mapped_column(_EMBEDDING_TYPE, nullable=True)
 
 
-def make_engine():
+def make_engine() -> AsyncEngine:
     settings = get_settings()
     return create_async_engine(settings.database_url, echo=False, pool_pre_ping=True)
 
 
-def make_session_factory(engine):
+def make_session_factory(engine: AsyncEngine) -> async_sessionmaker:
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
-async def ensure_solo_tenancy(session_factory) -> None:
+async def ensure_solo_tenancy(session_factory: async_sessionmaker) -> None:
     """Idempotently create the solo org + default workspace.
 
     The Alembic 0002 migration seeds these rows on Postgres. For SQLite

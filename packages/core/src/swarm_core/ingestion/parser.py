@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 LANG_EXTENSIONS = {
     ".py": "python",
@@ -44,7 +45,7 @@ class ParseResult:
     chunks: list[ParsedChunk] = field(default_factory=list)
 
 
-def _try_import_ts_parser():
+def _try_import_ts_parser() -> Any | None:
     """Return a tree-sitter Parser for TypeScript, or None if unavailable."""
     try:
         import tree_sitter_typescript as tsts
@@ -56,7 +57,7 @@ def _try_import_ts_parser():
         return None
 
 
-def _try_import_py_parser():
+def _try_import_py_parser() -> Any | None:
     """Return a tree-sitter Parser for Python, or None if unavailable."""
     try:
         import tree_sitter_python as tspy
@@ -68,11 +69,11 @@ def _try_import_py_parser():
         return None
 
 
-def _extract_python_symbols(tree, source_bytes: bytes) -> list[ParsedSymbol]:
+def _extract_python_symbols(tree: Any, source_bytes: bytes) -> list[ParsedSymbol]:
     """Walk the tree-sitter AST and extract Python function/class nodes."""
     symbols: list[ParsedSymbol] = []
 
-    def visit(node, parent_class: str | None = None) -> None:
+    def visit(node: Any, parent_class: str | None = None) -> None:
         if node.type == "class_definition":
             name_node = node.child_by_field_name("name")
             if name_node:
@@ -115,11 +116,11 @@ def _extract_python_symbols(tree, source_bytes: bytes) -> list[ParsedSymbol]:
     return symbols
 
 
-def _extract_ts_symbols(tree, source_bytes: bytes) -> list[ParsedSymbol]:
+def _extract_ts_symbols(tree: Any, source_bytes: bytes) -> list[ParsedSymbol]:
     """Walk the tree-sitter AST and extract TypeScript function/class nodes."""
     symbols: list[ParsedSymbol] = []
 
-    def visit(node, parent_class: str | None = None) -> None:
+    def visit(node: Any, parent_class: str | None = None) -> None:
         if node.type in ("class_declaration", "abstract_class_declaration"):
             name_node = node.child_by_field_name("name")
             if name_node:

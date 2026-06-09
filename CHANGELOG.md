@@ -8,6 +8,89 @@ from `0.1.0` onward.
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-06-09
+
+First public release. The project has been merged from
+`swarm-management` private development into a community-OSS repo:
+MIT-licensed, full community files, multi-arch Docker images on
+GHCR, and a Helm chart for k8s self-host. The orchestrator, multi-
+provider routing, sandbox, embeddings, and CLI are stable; the
+GitHub-App-driven `@swarm` mention pipeline is implemented but
+deferred behind App registration.
+
+### Highlights
+
+- **Greenfield + local-repo first-class** — `swarm scaffold "…" --to <path>`
+  writes a new project to disk; existing-repo mode opens a PR via
+  `GITHUB_TOKEN` PAT or (when registered) a GitHub App installation
+  token.
+- **7 built-in agents** in `packages/agents/builtin/` — architect,
+  planner, scaffolder, backend-coder, frontend-coder, tester,
+  reviewer. Plus 3 community agents (`rust-coder`,
+  `python-test-writer`, `docs-writer`).
+- **Multi-provider** — Anthropic, OpenAI, Google Gemini, local
+  Ollama, with smart retry on 429/5xx and per-agent model overrides.
+- **Sandbox** — `direct` (host process, local dev) or `docker`
+  (`--network none`, per-tool ephemeral container).
+- **Multi-tenant + solo modes** — solo mode (no `AUTH_SECRET`) is
+  zero-config self-host; multi-tenant mode uses Auth.js GitHub
+  OAuth + per-workspace Fernet-encrypted secrets.
+- **Observability** — structured JSON logs with request IDs,
+  Prometheus `/metrics`, opt-in Sentry, `/health` + `/ready`.
+- **Rate limits** — in-process token-bucket guards on
+  `/jobs/from-prompt` and `/github/webhook`. Disable for tests with
+  `SWARM_RATE_LIMIT_DISABLED=1`.
+
+### Distribution
+
+- **Docker images** on GHCR:
+  `ghcr.io/aidancorrell/swarm-{api,web,sandbox}:0.1.0` and
+  `:latest`. Multi-arch (linux/amd64 + arm64).
+- **Helm chart** at `helm/swarm/` for k8s self-host. Postgres +
+  Redis in-cluster by default; opt in to managed via
+  `externalDatabase.url` / `externalRedis.url`.
+- **Docker Compose** at `docker-compose.yml` with digest-pinned
+  third-party images, per-service resource limits, healthchecks on
+  every service.
+
+### OSS shell
+
+- **MIT license** + SPDX in every workspace member's
+  `pyproject.toml` / `package.json`.
+- **Community files**: SECURITY.md (private disclosure via GitHub
+  Security Advisories), CODE_OF_CONDUCT.md (Contributor Covenant
+  2.1), CONTRIBUTING.md, CHANGELOG.md, issue/PR templates,
+  CODEOWNERS, Dependabot.
+- **Contributor walkthroughs** in `docs/`: writing an agent, adding
+  a provider, adding a tool.
+
+### Tests + quality
+
+- **305+ backend tests pass** across `apps/api`, `packages/core`,
+  `packages/sdk`, `packages/cli`. 69% line coverage.
+- **mypy** runs in CI with no errors; permissive baseline tightens
+  incrementally.
+- **Frontend typecheck + lint** clean. /docs prerenders all 8
+  markdown files as static HTML at build time.
+- **Pre-commit** hooks: ruff, file hygiene, detect-private-key,
+  large-file guard.
+
+### Known limitations
+
+- **GitHub App** is implemented (webhooks, installation tokens,
+  `@swarm` mention dispatch, Check Runs) but **not yet registered**
+  for the canonical instance. Self-hosters can register their own
+  per `docs/github-app-setup.md`.
+- **`@swarm` mention on PR review comments** spawns a fresh job
+  rather than retrying the related task. Tracked.
+- **Logo / hero asset / mobile `/app` composition** are placeholders
+  pending a visual design pass.
+- **No hosted multi-tenant deployment** — this is a self-host-first
+  community project. Hosted-product items (signups, billing,
+  pricing, public demo) are intentionally out of scope.
+
+[0.1.0]: https://github.com/aidancorrell/swarm-management/releases/tag/v0.1.0
+
 ### Frontend polish (Phase 3, code-side items)
 
 - **P3.5** — Replaced the last 10 inline px/em font-sizes in
@@ -169,4 +252,4 @@ from `0.1.0` onward.
 This release is pre-1.0; the public API surface and CLI flags may
 still change.
 
-[Unreleased]: https://github.com/aidancorrell/swarm-management/compare/HEAD...HEAD
+[Unreleased]: https://github.com/aidancorrell/swarm-management/compare/v0.1.0...HEAD

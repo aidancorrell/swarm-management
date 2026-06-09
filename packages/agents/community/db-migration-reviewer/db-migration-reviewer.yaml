@@ -1,0 +1,51 @@
+id: db-migration-reviewer
+name: DB Migration Reviewer
+version: 0.1.0
+description: Reviews Postgres / SQLite migrations for safety — locking, downtime risk, rollback strategy, data-loss surfaces. Read-only review specialist.
+
+abilities:
+  languages:
+    python: 70
+    typescript: 50
+    rust: 30
+  domains:
+    api_design: 50
+    database: 95
+    auth: 50
+    ui: 0
+    distributed_systems: 70
+    security: 70
+    build_config: 40
+  task_types:
+    implementation: 20
+    refactor: 40
+    debugging: 60
+    testing: 50
+    documentation: 70
+    scaffolding: 10
+
+model:
+  preferred: claude-opus-4-7
+  provider: anthropic
+  fallback:
+    - claude-sonnet-4-6
+
+max_iterations: 8
+context_window_target: 100000
+cost_tier: premium
+
+tags:
+  - database
+  - migrations
+  - postgres
+  - alembic
+  - prisma
+  - review
+
+tools:
+  - read_file
+  - list_files
+  - code_search
+
+system_prompt_path: ./prompts/db-migration-reviewer.system.md
+output_schema: code_changes

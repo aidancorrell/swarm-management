@@ -107,3 +107,48 @@ def test_from_prompt_returns_429_after_burst(
         JOBS_FROM_PROMPT_LIMITER.rate_per_second = original_rate
         WEBHOOK_LIMITER.reset()
         client.app.dependency_overrides.pop(get_provider_registry, None)
+
+
+def test_github_webhook_returns_429_after_burst(client: TestClient) -> None:
+    """End-to-end: hit /github/webhook enough times to exhaust the
+    burst, expect a 429 with Retry-After.
+
+    Requests inside the burst will 503 (the App webhook secret isn't
+    configured in tests), but a 503 is NOT a rate-limit refusal — it
+    happens inside the handler, after the rate-limit dependency
+    already let the request through. So the burst still ticks down.
+    """
+    original_burst = WEBHOOK_LIMITER.burst
+    original_rate = WEBHOOK_LIMITER.rate_per_second
+    WEBHOOK_LIMITER.burst = 2
+    WEBHOOK_LIMITER.rate_per_second = 0.01
+    WEBHOOK_LIMITER.reset()
+    try:
+        # First two consume burst. The handler 503s (no webhook secret),
+        # but that doesn't mean the limiter didn't fire.
+        for _ in range(2):
+            resp = client.post(
+                "/github/webhook",
+                json={},
+                headers={
+                    "X-GitHub-Event": "ping",
+                    "X-Hub-Signature-256": "sha256=invalid",
+                },
+            )
+            assert resp.status_code in (503, 401)  # NOT 429 yet
+
+        # Third trips the rate-limit gate.
+        resp = client.post(
+            "/github/webhook",
+            json={},
+            headers={
+                "X-GitHub-Event": "ping",
+                "X-Hub-Signature-256": "sha256=invalid",
+            },
+        )
+        assert resp.status_code == 429
+        assert "rate limit" in resp.json()["detail"].lower()
+        assert "retry-after" in {k.lower() for k in resp.headers}
+    finally:
+        WEBHOOK_LIMITER.burst = original_burst
+        WEBHOOK_LIMITER.rate_per_second = original_rate

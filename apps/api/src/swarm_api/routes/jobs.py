@@ -23,6 +23,7 @@ import asyncio
 import io
 import secrets
 import zipfile
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -562,7 +563,7 @@ async def stream_job_events(
     if entry is None:
         raise HTTPException(status_code=404, detail=f"job {job_id!r} not found")
 
-    async def event_stream():
+    async def event_stream() -> AsyncIterator[str]:
         idx = 0
         while True:
             # Yield all buffered events since last check.

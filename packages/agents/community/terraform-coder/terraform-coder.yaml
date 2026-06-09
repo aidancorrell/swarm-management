@@ -1,0 +1,55 @@
+id: terraform-coder
+name: Terraform Coder
+version: 0.1.0
+description: Writes HCL infrastructure-as-code — modules, environments, providers. Use for AWS/GCP/Azure resource definitions and refactors.
+
+abilities:
+  languages:
+    rust: 5
+    python: 30
+    typescript: 25
+    go: 30
+  domains:
+    api_design: 30
+    database: 60
+    auth: 60
+    ui: 0
+    distributed_systems: 80
+    security: 85
+    build_config: 90
+  task_types:
+    implementation: 90
+    refactor: 85
+    debugging: 60
+    testing: 50
+    documentation: 70
+    scaffolding: 85
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.2
+
+max_iterations: 10
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - terraform
+  - infrastructure
+  - hcl
+  - aws
+  - gcp
+  - azure
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+  - code_search
+
+system_prompt_path: ./prompts/terraform-coder.system.md
+output_schema: code_changes

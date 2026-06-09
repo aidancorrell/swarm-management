@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, Response
 
 from .config import get_settings
+
+_CallNext = Callable[[Request], Awaitable[Response]]
 
 _BODY_LIMIT_EXEMPT: frozenset[str] = frozenset(
     {"/health", "/ready", "/metrics", "/github/webhook"}
@@ -19,7 +23,7 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
     pydantic / FastAPI rejects it. Set `MAX_REQUEST_BODY_BYTES=0` to
     disable; webhook + health endpoints are exempt either way."""
 
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: _CallNext) -> Response:
         settings = get_settings()
         cap = settings.max_request_body_bytes
         if cap and request.url.path not in _BODY_LIMIT_EXEMPT:
@@ -58,7 +62,7 @@ _EXEMPT_PATHS = {
 
 
 class ApiKeyMiddleware(BaseHTTPMiddleware):
-    async def dispatch(self, request: Request, call_next):
+    async def dispatch(self, request: Request, call_next: _CallNext) -> Response:
         settings = get_settings()
         if not settings.api_key:
             return await call_next(request)

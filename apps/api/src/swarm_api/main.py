@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from swarm_core.agents.loader import load_agents_dir
-from swarm_core.runs import JobStatus, TaskStatus
+from swarm_core.runs import JobRun, JobStatus, TaskStatus
 
 from . import repo_store as _repo_store_mod
 from . import store as _store_mod
@@ -31,6 +32,7 @@ from .routes import (
     repos,
     secrets,
 )
+from .store import JobEntry
 from .workspace_cleanup import run_periodic_cleanup
 
 
@@ -80,7 +82,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
 
         log.info("resume.job.rerun", job_id=entry.job.job_id, pending=len(pending))
 
-        async def _rerun(ent=entry) -> None:
+        async def _rerun(ent: JobEntry = entry) -> None:
             try:
                 # Build the same provider registry the request path uses
                 # so resumed jobs honor multi-provider routing. Previously
@@ -100,11 +102,17 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
                 )
                 workspace = settings.jobs_dir / ent.job.job_id
 
-                async def on_event(snapshot) -> None:
+                # The outer loop already returned early when ent.plan
+                # was None; re-assert so mypy can narrow across this
+                # closure boundary.
+                assert ent.plan is not None
+                ent_plan = ent.plan
+
+                async def on_event(snapshot: JobRun) -> None:
                     await ent.push(snapshot)
 
                 final = await orchestrator.run(
-                    ent.plan,
+                    ent_plan,
                     spec=ent.spec,
                     workspace=workspace,
                     job_id=ent.job.job_id,
@@ -121,7 +129,7 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     log = get_logger(__name__)
 
@@ -207,7 +215,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Swarm API",
-        version="0.0.1",
+        version="0.1.0",
         lifespan=lifespan,
     )
 

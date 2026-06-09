@@ -10,13 +10,16 @@ on the abilities matrix and the task type.
 | Agent | What it's for |
 |---|---|
 | [`rust-coder/`](./rust-coder/) | Idiomatic Rust — CLIs, services, library crates. |
+| [`vue-coder/`](./vue-coder/) | Vue 3 + Composition API + Pinia. SPAs, dashboards, component libraries. |
+| [`terraform-coder/`](./terraform-coder/) | HCL infrastructure — modules, environments, providers (AWS / GCP / Azure). |
 | [`python-test-writer/`](./python-test-writer/) | Pytest specialist with disciplined mocking. |
+| [`db-migration-reviewer/`](./db-migration-reviewer/) | Read-only review of Postgres / SQLite migrations for locking, downtime, and data-loss risks. |
 | [`docs-writer/`](./docs-writer/) | README sections, CHANGELOG entries, prose docs. |
 | [`data-analyst/`](./data-analyst/) | Stub — needs flesh. PRs welcome. |
 
-These three real examples make the registry concept tangible. The
-goal is for someone landing in this directory to see what a real
-community agent looks like, fork it, and submit their own.
+These real examples make the registry concept tangible. The goal is
+for someone landing in this directory to see what a real community
+agent looks like, fork it, and submit their own.
 
 ## How an agent is structured
 
