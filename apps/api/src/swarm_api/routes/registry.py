@@ -206,6 +206,11 @@ async def install_agent(body: InstallRequest, request: Request) -> dict[str, Any
                 # Register each community agent (skip duplicates silently).
                 try:
                     source_path = community_registry.source(agent.id)
+                    if source_path is None:
+                        # Shouldn't happen — community_registry.list()
+                        # returned this id — but mypy can't see that
+                        # and a defensive skip is correct anyway.
+                        continue
                     new_registry.add(agent, source=source_path)
                 except Exception:
                     pass

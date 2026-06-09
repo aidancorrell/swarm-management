@@ -16,9 +16,14 @@ class Message(TypedDict):
 
 
 class Provider(Protocol):
-    """Provider protocol — implement to plug in a new model backend."""
+    """Provider protocol — implement to plug in a new model backend.
 
-    async def complete(
+    Implementations are async generators: `async def` with `yield` in
+    the body. The return type stays `AsyncIterator[str]` (you `async
+    for` it directly — no `await` needed before iterating).
+    """
+
+    def complete(
         self,
         messages: Sequence[Message],
         model: str,

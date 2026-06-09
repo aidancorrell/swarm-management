@@ -162,3 +162,65 @@ def test_validation_result_structure() -> None:
     assert result.path == architect
     assert isinstance(result.errors, list)
     assert isinstance(result.warnings, list)
+
+
+# --- swarm-agent new --community ----------------------------------------
+
+
+def test_find_community_dir_walks_up_to_repo_root(tmp_path: Path) -> None:
+    from swarm_sdk.cli import _find_community_dir
+
+    # Build a fake repo layout under tmp_path and run the search from a
+    # nested subdirectory.
+    community = tmp_path / "packages" / "agents" / "community"
+    community.mkdir(parents=True)
+    nested = tmp_path / "apps" / "api" / "src"
+    nested.mkdir(parents=True)
+
+    assert _find_community_dir(nested) == community.resolve()
+
+
+def test_find_community_dir_returns_none_when_absent(tmp_path: Path) -> None:
+    from swarm_sdk.cli import _find_community_dir
+
+    nested = tmp_path / "not" / "a" / "repo"
+    nested.mkdir(parents=True)
+    assert _find_community_dir(nested) is None
+
+
+def test_cmd_new_community_flag(tmp_path: Path, monkeypatch) -> None:
+    """`swarm-agent new <id> --community` drops the agent under
+    packages/agents/community/ when run from inside the repo."""
+    from click.testing import CliRunner
+    from swarm_sdk.cli import main
+
+    # Build a fake repo + cd into a subdir of it before invoking the CLI.
+    community = tmp_path / "packages" / "agents" / "community"
+    community.mkdir(parents=True)
+    sub = tmp_path / "apps" / "api"
+    sub.mkdir(parents=True)
+    monkeypatch.chdir(sub)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        main, ["new", "my-test-agent", "--community"]
+    )
+    assert result.exit_code == 0, result.output
+    assert (community / "my-test-agent" / "my-test-agent.yaml").exists()
+    assert (community / "my-test-agent" / "prompts" / "my-test-agent.system.md").exists()
+
+
+def test_cmd_new_community_flag_errors_outside_repo(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from click.testing import CliRunner
+    from swarm_sdk.cli import main
+
+    nested = tmp_path / "nowhere" / "useful"
+    nested.mkdir(parents=True)
+    monkeypatch.chdir(nested)
+
+    runner = CliRunner()
+    result = runner.invoke(main, ["new", "x", "--community"])
+    assert result.exit_code == 1
+    assert "packages/agents/community" in result.output

@@ -355,12 +355,19 @@ async def search_repo(
     request: Request,
     kind: str = "both",
     limit: int = 10,
-    semantic: bool = False,
+    semantic: bool | None = None,
     ctx: AuthContext = Depends(get_auth_context),
 ) -> SearchOut:
-    """Search a repo's symbols + chunks. `semantic=true` uses cosine
-    similarity over `code_chunks.embedding` when an OpenAI key is
-    configured; otherwise falls back to ILIKE substring matching.
+    """Search a repo's symbols + chunks.
+
+    By default the endpoint auto-picks: if the repo has any chunks with
+    a non-null embedding AND an OpenAI key is configured, it runs a
+    cosine similarity search over `code_chunks.embedding`; otherwise
+    it falls back to ILIKE substring matching. (C1-followup closed.)
+
+    `?semantic=true` forces semantic search even when embeddings
+    aren't present (the route then no-ops the chunk results).
+    `?semantic=false` forces the ILIKE path even when embeddings exist.
     """
     record = _repo_store.get_repo(repo_id, workspace_id=ctx.workspace_id)
     if record is None:
@@ -387,7 +394,15 @@ async def search_repo(
 
     if kind in ("chunks", "both"):
         chunk_records: list = []
-        if semantic:
+
+        # Decide search mode. Auto-pick = semantic if embeddings exist.
+        use_semantic = (
+            semantic
+            if semantic is not None
+            else await _repo_store.repo_has_embeddings(repo_id)
+        )
+
+        if use_semantic:
             from .. import embeddings as _embeddings
             from ..config import get_settings as _gs
 
