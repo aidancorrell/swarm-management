@@ -1,7 +1,7 @@
 {
   "name": "swarm-management",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Open-source autonomous coding platform (working title: swarm management)",
   "packageManager": "pnpm@9.12.3",
   "engines": {

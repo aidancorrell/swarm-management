@@ -1,8 +1,10 @@
 # Quickstart — self-host
 
 Get the swarm stack running locally in about five minutes. Solo-mode
-(no auth, single user, file-backed SQLite or Postgres). Greenfield-only
-or local-repo-only flow — no GitHub App required.
+(no auth, single user, file-backed SQLite). Greenfield or local-repo
+flow — no GitHub App required.
+
+> **Even faster: Docker.** Skip to [§8 Docker](#8-docker-postgres-redis-the-whole-stack) if you'd rather get Postgres + Redis + the API + the web service in one command via `make up`. You'll still need an Anthropic key.
 
 ## What you need
 
@@ -59,11 +61,12 @@ pnpm --filter @swarm/web dev
 
 Open:
 
-- http://localhost:3000 — marketing landing page
-- http://localhost:3000/app — the interactive app
-- http://localhost:3000/app/settings — workspace, secrets, GitHub
+- <http://localhost:3000> — marketing landing page
+- <http://localhost:3000/app> — the interactive app
+- <http://localhost:3000/docs> — project docs rendered from `docs/*.md`
+- <http://localhost:3000/app/settings> — workspace, secrets, GitHub
   (greyed out in solo mode), theme picker
-- http://localhost:8000/docs — FastAPI auto-docs
+- <http://localhost:8000/docs> — FastAPI auto-docs (OpenAPI surface)
 
 ## 4. Run your first job
 
@@ -85,28 +88,28 @@ required.
 
 ### Option B — Greenfield from the web
 
-1. Open http://localhost:3000/app
+1. Open <http://localhost:3000/app>
 2. Type a prompt in the textarea (or click one of the sample chips)
 3. Skip the "Repo context" section — leave it on **None (Greenfield)**
-4. Click **▶ GENERATE SPEC**, watch the architect stream the spec
-5. Click **APPROVE SPEC** to move to the plan stage
-6. After the planner finishes, you'll see a green **GREENFIELD** badge
-   and a **TARGET DIRECTORY** input. Leave empty (scratch under
-   `$JOBS_DIR`) or set an absolute path.
-7. Click **▶ EXECUTE** and watch the agents run
-8. When complete, the workspace path appears prominently at the top of
-   `/app/jobs/<id>` — click "Copy path" or open the directory directly
+4. Click **Draft a spec**; watch the architect stream
+5. Click **Looks good — plan it** to move to the planner
+6. After the plan renders, you'll see a green **GREENFIELD** badge
+   and a **TARGET DIRECTORY** input. Leave it empty (scratch under
+   `$JOBS_DIR`) or set an absolute path
+7. Click **Run the plan** and watch the agents work
+8. When complete, the workspace path appears at the top of
+   `/app/jobs/<id>` — copy it or open the directory directly
 
 ### Option C — Existing local repo
 
-1. Open http://localhost:3000/app
+1. Open <http://localhost:3000/app>
 2. In the "Repo context" panel, paste an absolute path to a repo on
-   your machine (e.g. `~/code/my-project`) and click **INGEST**
+   your machine (e.g. `~/code/my-project`) and click **Ingest**
 3. Wait for the status to flip to **READY**
 4. Select the repo from the list, then type a prompt about it
 5. The rest is the same — the orchestrator runs and writes changes
    into a scratch workspace under `$JOBS_DIR` so your original repo
-   isn't touched directly
+   stays untouched
 
 ## 5. Where do the files actually go?
 
@@ -152,6 +155,28 @@ auto-provisioned on first sign-in.
 - **Hook up Sentry + Prometheus**: see
   [`docs/observability.md`](./observability.md). Both are opt-in;
   swarm doesn't phone home or ship a hosted dashboard.
+
+## 8. Docker (Postgres + Redis + the whole stack)
+
+If you'd rather not run uv + pnpm separately, the project ships a
+production-ish Docker Compose stack. Same prerequisites except you
+don't need Python or Node on the host — just Docker and `make`.
+
+```bash
+cp .env.example .env       # set ANTHROPIC_API_KEY at minimum
+make up                    # postgres + redis + api + web, all healthchecked
+make migrate               # apply Alembic migrations
+```
+
+Open <http://localhost:3000> when the API health-check passes (you'll
+see `swarm-api-1` go healthy in the compose status).
+
+`make down` to stop; `docker compose logs -f api` to tail the API.
+The compose file pins the Postgres and Redis images by digest; bump
+them deliberately when you upgrade.
+
+A minimal Helm chart is at [`helm/swarm/`](../helm/swarm/) for the
+Kubernetes self-hoster crowd.
 
 ## Troubleshooting
 

@@ -1,0 +1,53 @@
+id: vue-coder
+name: Vue Coder
+version: 0.1.0
+description: Implements Vue 3 (Composition API) components, Pinia stores, and Vue Router setup. Use for SPAs, dashboards, and component libraries.
+
+abilities:
+  languages:
+    typescript: 90
+    javascript: 90
+    rust: 10
+    python: 20
+  domains:
+    api_design: 50
+    database: 30
+    auth: 50
+    ui: 95
+    distributed_systems: 25
+    security: 45
+    build_config: 70
+  task_types:
+    implementation: 90
+    refactor: 80
+    debugging: 75
+    testing: 65
+    documentation: 50
+    scaffolding: 70
+
+model:
+  preferred: claude-sonnet-4-6
+  provider: anthropic
+  fallback:
+    - claude-opus-4-7
+  temperature: 0.3
+
+max_iterations: 15
+context_window_target: 80000
+cost_tier: standard
+
+tags:
+  - vue
+  - frontend
+  - typescript
+  - ui
+
+tools:
+  - read_file
+  - write_file
+  - list_files
+  - execute_shell
+  - code_search
+
+system_prompt_path: ./prompts/vue-coder.system.md
+output_schema: code_changes

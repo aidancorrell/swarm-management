@@ -18,7 +18,7 @@ from .base import Message
 from .chat import ChatContentBlock, ChatResponse
 
 
-def _import_genai():
+def _import_genai() -> tuple[Any, Any]:
     try:
         import google.genai as genai
         import google.genai.types as genai_types

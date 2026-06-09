@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -75,7 +77,7 @@ async def run_agent(
     if agent.model.temperature is not None:
         extra["temperature"] = agent.model.temperature
 
-    async def stream():
+    async def stream() -> AsyncIterator[str]:
         async for chunk in provider.complete(
             messages=[{"role": "user", "content": req.prompt}],
             model=agent.model.preferred,

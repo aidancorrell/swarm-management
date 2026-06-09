@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException, Request, status
@@ -136,7 +137,9 @@ def _client_ip(request: Request) -> str:
     return "unknown"
 
 
-def make_ip_rate_limit_dep(limiter: RateLimiter):
+def make_ip_rate_limit_dep(
+    limiter: RateLimiter,
+) -> Callable[[Request], Awaitable[None]]:
     """Build a FastAPI dependency that throttles by client IP."""
 
     async def _dep(request: Request) -> None:
