@@ -92,6 +92,26 @@ async def search_symbols(
         return list(result.scalars())
 
 
+async def repo_has_embeddings(repo_id: str) -> bool:
+    """Return True iff `repo_id` has at least one chunk with a non-null
+    embedding. Lets `/repos/{id}/search` auto-pick semantic vs ILIKE
+    without the caller having to know whether the repo was embedded.
+    """
+    if _session_factory is None:
+        return False
+    from sqlalchemy import exists
+    from sqlalchemy import select as _sel
+
+    async with _session_factory() as session:
+        stmt = _sel(
+            exists()
+            .where(CodeChunkRecord.repo_id == repo_id)
+            .where(CodeChunkRecord.embedding.is_not(None))
+        )
+        result = await session.execute(stmt)
+        return bool(result.scalar())
+
+
 async def search_chunks(
     repo_id: str,
     query: str,

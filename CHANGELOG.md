@@ -8,6 +8,38 @@ from `0.1.0` onward.
 
 ## [Unreleased]
 
+### Quality follow-on (post-PR #2)
+
+- **P1.8 ratchet** — All 11 real mypy errors fixed:
+  - `Provider` protocol: dropped `async def` from `complete`. The
+    implementations are async generators; the protocol type now
+    matches (`def complete(...) -> AsyncIterator[str]`). Fixes 5
+    "incompatible type" errors in `deps.py` + `auto_pipeline.py`.
+  - `registry.py`: defensive None-check on
+    `community_registry.source(agent.id)` before passing to
+    `AgentRegistry.add(source=...)`.
+  - `code_search.py`: `CodeSearchTool.input_schema` no longer
+    `ClassVar` (matches `ReadFile`/`WriteFile`/`ListFiles`
+    convention).
+  - `jobs.py` retry route: bind `entry.plan` to a local after the
+    None-guard so mypy can narrow across the BackgroundTask closure.
+  - `main.py` resume hook: extracted `build_provider_registry()` in
+    `deps.py` (non-HTTP, returns the registry as-is) and use it
+    instead of passing a raw `AsyncAnthropic` SDK client to
+    `AgentRuntime`. Latent bug: resumed jobs with non-Anthropic
+    agents would have failed at runtime under the old shape.
+  - CI now runs `uv run mypy` without `continue-on-error`.
+- **C1-followup closed** — `/repos/{repo_id}/search` auto-picks
+  semantic vs ILIKE based on whether the repo has any chunks with a
+  non-null embedding. `?semantic=true|false` becomes an explicit
+  override; default behaviour Just Works after a `?embed=true` ingest.
+  New helper `repo_has_embeddings(repo_id)` in `repo_store.py`.
+- **swarm-agent CLI** — added `swarm-agent new <id> --community` to
+  drop the agent under `packages/agents/community/` when run from
+  inside the repo. Walks up from cwd to find the dir; errors clearly
+  if not found. 4 new tests. (The CONTRIBUTING.md / docs referenced
+  this flag — now it actually exists.)
+
 ### Added
 - MIT license at the repo root and SPDX metadata in `pyproject.toml`.
 - `SECURITY.md` with a private-disclosure path via GitHub Security

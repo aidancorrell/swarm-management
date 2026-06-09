@@ -427,6 +427,9 @@ async def retry_task(
         raise HTTPException(
             status_code=404, detail=f"task {task_id!r} not found in job"
         )
+    # Bind locally so mypy can narrow Plan|None → Plan across the
+    # background-task closure below.
+    plan = entry.plan
 
     # Build the same tool registry shape as the original run. We don't know the
     # original repo_id from the stored job, so we use the default (no code_search).
@@ -464,7 +467,7 @@ async def retry_task(
         try:
             final = await orchestrator.retry_task(
                 entry.job,
-                entry.plan,
+                plan,
                 task_id,
                 spec=entry.spec,
                 workspace=workspace,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, ClassVar
+from typing import Any
 
 
 class CodeSearchTool:
@@ -18,7 +18,7 @@ class CodeSearchTool:
         "Search the ingested codebase for functions, classes, or code snippets "
         "matching a query. Returns symbol names, file paths, and code chunks."
     )
-    input_schema: ClassVar[dict[str, Any]] = {
+    input_schema: dict[str, Any] = {  # noqa: RUF012 — JSON Schema, deliberately shared
         "type": "object",
         "properties": {
             "query": {

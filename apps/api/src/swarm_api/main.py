@@ -37,10 +37,11 @@ from .workspace_cleanup import run_periodic_cleanup
 async def _resume_incomplete_jobs(app: FastAPI) -> None:
     """Re-run any jobs that were in-flight when the API last stopped."""
     log = get_logger(__name__)
-    from anthropic import AsyncAnthropic
     from swarm_core.orchestrator import Orchestrator
     from swarm_core.runtime import AgentRuntime
     from swarm_core.tools import default_registry
+
+    from .deps import build_provider_registry
 
     settings = get_settings()
     incomplete = await _store_mod.load_incomplete_jobs()
@@ -81,9 +82,13 @@ async def _resume_incomplete_jobs(app: FastAPI) -> None:
 
         async def _rerun(ent=entry) -> None:
             try:
-                client = AsyncAnthropic(api_key=settings.anthropic_api_key)
+                # Build the same provider registry the request path uses
+                # so resumed jobs honor multi-provider routing. Previously
+                # this passed a raw AsyncAnthropic which silently broke
+                # any job whose plan targeted a non-Anthropic agent.
+                provider_registry = build_provider_registry()
                 tools = default_registry()
-                runtime = AgentRuntime(client=client, tools=tools)
+                runtime = AgentRuntime(client=provider_registry, tools=tools)
                 from .observability import counters as _obs_counters
 
                 orchestrator = Orchestrator(

@@ -23,8 +23,14 @@ from swarm_core.tools import ToolRegistry, default_registry
 from .config import get_settings
 
 
-def get_provider_registry() -> ProviderRegistry:
-    """Build and return the provider registry from config."""
+def build_provider_registry() -> ProviderRegistry:
+    """Build a ProviderRegistry from current settings.
+
+    Plain function (no HTTPException) so non-HTTP code paths — the
+    job-resume hook at startup, the auto-pipeline, tests — can reuse
+    it. The HTTP dependency below wraps this and translates an empty
+    registry into a 503.
+    """
     settings = get_settings()
     r = ProviderRegistry()
 
@@ -56,6 +62,12 @@ def get_provider_registry() -> ProviderRegistry:
             chat=GeminiChatClient(api_key=settings.google_api_key),
         )
 
+    return r
+
+
+def get_provider_registry() -> ProviderRegistry:
+    """FastAPI dependency: provider registry, with a 503 when empty."""
+    r = build_provider_registry()
     if not (
         r.has_provider("anthropic")
         or r.has_provider("openai")
