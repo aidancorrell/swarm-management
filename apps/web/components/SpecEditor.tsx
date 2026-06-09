@@ -4,6 +4,7 @@ import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button, Card, Spinner, Textarea } from "@/components/ui";
+import { SkeletonRow } from "@/components/Skeleton";
 
 type Tab = "preview" | "edit";
 
@@ -54,14 +55,25 @@ export function SpecEditor({
           >
             {value ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
+            ) : streaming ? (
+              <div
+                className="flex flex-col gap-3"
+                aria-label="Drafting the spec…"
+              >
+                <SkeletonRow width="42%" height="1.25rem" />
+                <SkeletonRow width="92%" height="0.85rem" />
+                <SkeletonRow width="80%" height="0.85rem" />
+                <SkeletonRow width="88%" height="0.85rem" />
+                <SkeletonRow width="35%" height="1rem" className="mt-3" />
+                <SkeletonRow width="78%" height="0.85rem" />
+                <SkeletonRow width="64%" height="0.85rem" />
+              </div>
             ) : (
               <p
                 className="m-0 text-[var(--ds-text-sm)] italic"
                 style={{ color: "var(--ds-text-tertiary)", fontFamily: "var(--ds-font-serif)" }}
               >
-                {streaming
-                  ? "Drafting…"
-                  : "I'll write the spec here once we get going."}
+                I&apos;ll write the spec here once we get going.
               </p>
             )}
           </div>

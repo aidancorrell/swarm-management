@@ -1,8 +1,7 @@
 // The 8-theme pixel system has been retired in favor of the single
-// earth-toned design system (.ds-root + design-system.css). These
-// exports remain as a thin compat layer so existing callers
-// (SettingsPanel, settings page) continue to type-check; switching
-// is a no-op now.
+// earth-toned design system (.ds-root + design-system.css). The
+// exports remain as a thin compat layer so /app/settings continues
+// to render a one-item theme picker; switching is a no-op now.
 export const THEMES = [
   { id: 'swarm', name: 'swarm', icon: '◆' },
 ] as const;

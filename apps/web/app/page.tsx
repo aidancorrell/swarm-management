@@ -25,6 +25,12 @@ export default function LandingPage() {
           </Link>
           <nav className="flex items-center gap-2">
             <Link
+              href="/docs"
+              className="hidden sm:inline-flex h-9 items-center px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:text-[var(--ds-text)] transition-colors"
+            >
+              Docs
+            </Link>
+            <Link
               href="/design"
               className="hidden sm:inline-flex h-9 items-center px-3 text-[var(--ds-text-sm)] text-[var(--ds-text-secondary)] hover:text-[var(--ds-text)] transition-colors"
             >
@@ -163,6 +169,12 @@ export default function LandingPage() {
             >
               github
             </a>
+            <Link
+              href="/docs"
+              className="hover:text-[var(--ds-text-secondary)] transition-colors"
+            >
+              docs
+            </Link>
             <Link
               href="/design"
               className="hover:text-[var(--ds-text-secondary)] transition-colors"
