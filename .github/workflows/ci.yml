@@ -48,7 +48,7 @@ jobs:
         run: npm install -g pnpm@9.12.3
       - name: Install deps
         working-directory: apps/web
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
       - name: Typecheck
         working-directory: apps/web
         run: pnpm typecheck
