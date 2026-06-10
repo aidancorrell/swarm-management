@@ -162,8 +162,10 @@ services:
       api:
         condition: service_healthy
     healthcheck:
+      # 127.0.0.1, not localhost — busybox wget resolves localhost to
+      # ::1 and the server binds 0.0.0.0 (IPv4 only).
       test:
-        ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1"]
+        ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 6
