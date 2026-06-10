@@ -1,0 +1,36 @@
+# Keep the build context lean — both apps/*/Dockerfile use the repo
+# root as context. Mirrors .gitignore for generated/local-only files.
+
+.git
+.github
+
+# Python
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.venv
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.coverage
+htmlcov
+
+# Node / pnpm
+**/node_modules
+**/.next
+.pnpm-store
+**/*.tsbuildinfo
+
+# Env / secrets — never bake these into an image layer
+.env
+.env.*
+!.env.example
+
+# Local dev artifacts
+*.db
+*.log
+logs
+context.md
+.docker-data
+.claude
+.DS_Store

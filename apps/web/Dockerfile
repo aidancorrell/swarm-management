@@ -2,7 +2,7 @@ FROM node:20-alpine AS deps
 RUN corepack enable
 WORKDIR /repo
 
-COPY package.json pnpm-workspace.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/package.json
 RUN pnpm install --filter @swarm/web --frozen-lockfile || pnpm install --filter @swarm/web
 

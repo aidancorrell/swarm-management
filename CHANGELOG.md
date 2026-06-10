@@ -52,6 +52,11 @@ deferred behind App registration.
 - **Docker Compose** at `docker-compose.yml` with digest-pinned
   third-party images, per-service resource limits, healthchecks on
   every service.
+- **Reproducible image builds** — `apps/api/Dockerfile` installs from
+  `uv.lock` (`--frozen`) with the full uv workspace copied in;
+  `apps/web/Dockerfile` installs from the committed `pnpm-lock.yaml`
+  (`--frozen-lockfile`). A root `.dockerignore` keeps `.git`,
+  `node_modules`, and local env files out of the build context.
 
 ### OSS shell
 
