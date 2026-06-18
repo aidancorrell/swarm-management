@@ -10,7 +10,7 @@
 # Network is disabled so agents can't make outbound calls during execution.
 # Build with: docker build -t swarm-sandbox:latest docker/sandbox/
 #
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git \
